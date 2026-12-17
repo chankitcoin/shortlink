@@ -1,6 +1,7 @@
 import { http, HttpResponse, delay } from 'msw';
 import type { ErrorCode } from '@shortlink/shared';
 import { MOCK_TOKENS, publicUser, readDb, writeDb } from './db';
+import { linkHandlers } from './links-handlers';
 
 const api = (path: string) => `*/api/v1${path}`;
 
@@ -128,4 +129,5 @@ export const handlers = [
     if (!user) return fail(401, 'UNAUTHORIZED');
     return HttpResponse.json({ user: publicUser(user) });
   }),
+  ...linkHandlers,
 ];
