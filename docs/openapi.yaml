@@ -360,6 +360,13 @@ paths:
             description: Full-text search in title and URL,
           }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/LinkStatus' } }
+        - name: isActive
+          in: query
+          description: >-
+            true = active links only, false = disabled links only, omitted = both. Only the strings
+            "true" and "false" are accepted (anything else is 400 VALIDATION_ERROR). Combines with q, status
+            and sort; total counts the filtered links.
+          schema: { type: boolean }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - name: limit
           in: query

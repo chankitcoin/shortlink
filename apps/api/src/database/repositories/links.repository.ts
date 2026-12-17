@@ -19,14 +19,22 @@ export class LinksRepository extends OwnedRepository<Link> {
     super(model);
   }
 
-  /** Owner's links, optional full-text search and status filter. `_id` breaks ties so pages never overlap. */
+  /** Owner's links, optional full-text search, status and isActive filters. `_id` breaks ties so pages never overlap. */
   async list(
     userId: OwnerId,
-    opts: { q?: string; status?: LinkStatus; page: number; limit: number; sort?: LinkSort },
+    opts: {
+      q?: string;
+      status?: LinkStatus;
+      isActive?: boolean;
+      page: number;
+      limit: number;
+      sort?: LinkSort;
+    },
   ) {
     const filter: Record<string, unknown> = {};
     if (opts.q) filter.$text = trusted({ $search: String(opts.q) });
     if (opts.status) filter.status = String(opts.status);
+    if (typeof opts.isActive === 'boolean') filter.isActive = opts.isActive;
     const sort = opts.sort ?? '-createdAt';
     const dir: SortOrder = sort.startsWith('-') ? -1 : 1;
     const field = sort.replace(/^-/, '');

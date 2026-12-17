@@ -23,6 +23,10 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const digits = ({ value }: { value: unknown }) =>
   typeof value === 'string' && /^\d{1,9}$/.test(value) ? Number(value) : value;
 
+/** Query flags: exactly "true" or "false"; anything else (1, yes, arrays) stays as is and fails @IsBoolean. */
+const boolFlag = ({ value }: { value: unknown }) =>
+  value === 'true' ? true : value === 'false' ? false : value;
+
 export const LIST_LIMIT_MAX = 100;
 export const TITLE_MAX = 200;
 export const LINK_STATUSES: LinkStatus[] = ['ok', 'flagged', 'blocked'];
@@ -74,6 +78,12 @@ export class ListLinksQuery {
   @IsString()
   @IsIn(LINK_STATUSES)
   status?: LinkStatus;
+
+  /** true = active links only, false = disabled ("ปิดใช้งาน") only, omitted = both. */
+  @IsOptional()
+  @Transform(boolFlag)
+  @IsBoolean({ message: 'isActive must be true or false' })
+  isActive?: boolean;
 
   @IsOptional()
   @Transform(digits)
