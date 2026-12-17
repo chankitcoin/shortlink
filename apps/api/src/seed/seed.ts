@@ -13,6 +13,7 @@ import mongoose, { Connection, PipelineStage, Types } from 'mongoose';
 import * as argon2 from 'argon2';
 import {
   BlockedDomainSchema,
+  RetiredCodeSchema,
   ClickSchema,
   EmailVerificationSchema,
   LinkDailyStatSchema,
@@ -65,6 +66,7 @@ export function models(conn: Connection) {
     Click: conn.model('Click', ClickSchema),
     LinkDailyStat: conn.model('LinkDailyStat', LinkDailyStatSchema),
     BlockedDomain: conn.model('BlockedDomain', BlockedDomainSchema),
+    RetiredCode: conn.model('RetiredCode', RetiredCodeSchema),
   };
 }
 

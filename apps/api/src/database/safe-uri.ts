@@ -34,3 +34,26 @@ export function assertProjectMongoUri(uri: string | undefined): string {
   }
   return uri;
 }
+
+/**
+ * Runtime guard for REDIS_URL outside production: never the host's default Redis (6379 on
+ * localhost) or anything mentioning "openbot". CI service containers are allowed.
+ */
+export function assertProjectRedisUri(uri: string): string {
+  if (process.env.NODE_ENV === 'production') return uri;
+  if (/openbot/i.test(uri)) throw new Error('REDIS_URL mentions "openbot" (system service)');
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    throw new Error('REDIS_URL is not a valid URL');
+  }
+  const inCI = process.env.GITHUB_ACTIONS === 'true';
+  const port = url.port || '6379';
+  if (!inCI && LOCAL_HOSTS.has(url.hostname.toLowerCase()) && port === '6379') {
+    throw new Error(
+      'REDIS_URL points at local port 6379, reserved for the host system; use `npm run dev:stack`',
+    );
+  }
+  return uri;
+}

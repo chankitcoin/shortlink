@@ -1,6 +1,6 @@
 import '../mongoose.config';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { ownerScopePlugin } from '../owner-scope.plugin';
 import { CLICK_RAW_RETENTION_SECONDS } from '../constants';
 
@@ -8,10 +8,10 @@ export type DeviceType = 'desktop' | 'mobile' | 'tablet' | 'bot' | 'other';
 
 @Schema({ _id: false })
 export class ClickMeta {
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   linkId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   userId!: Types.ObjectId;
 }
 export const ClickMetaSchema = SchemaFactory.createForClass(ClickMeta);

@@ -41,6 +41,15 @@ export class LinksRepository extends OwnedRepository<Link> {
       .exec();
   }
 
+  /** Every code the user ever owned, soft-deleted links included (account deletion → retiredCodes). */
+  async allCodesForUser(userId: OwnerId): Promise<string[]> {
+    const rows = await this.model
+      .find({ userId: this.ownerId(userId) }, { code: 1, _id: 0 })
+      .lean<{ code: string }[]>()
+      .exec();
+    return rows.map((r) => r.code);
+  }
+
   /** True when the code was ever used, deleted links included (no reuse, ARCHITECTURE §9.4). */
   async codeExists(code: string): Promise<boolean> {
     const hit = await systemScope(this.model.exists({ code: normalizeCode(String(code)) }));

@@ -157,4 +157,26 @@ describe('schema defaults', () => {
       .lean();
     expect(withHash?.passwordHash).toBe('secret-hash');
   });
+
+  it('id fields are real ObjectIds: a hex string is cast on write and in filters', async () => {
+    const uid = new Types.ObjectId();
+    await db.m.Link.create({
+      userId: uid.toHexString(),
+      code: 'cast-check',
+      originalUrl: 'https://e.com/',
+    });
+    const raw = await db.conn.db!.collection('links').findOne({ code: 'cast-check' });
+    expect(raw?.userId).toBeInstanceOf(Types.ObjectId);
+    await db.m.RefreshToken.create({
+      userId: uid,
+      familyId: uid,
+      tokenHash: 'cast',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const res = await db.m.RefreshToken.updateMany(
+      { userId: uid.toHexString() },
+      { $set: { revokedAt: new Date() } },
+    );
+    expect(res.matchedCount).toBe(1);
+  });
 });

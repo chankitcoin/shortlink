@@ -1,6 +1,6 @@
 import '../mongoose.config';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { ownerScopePlugin } from '../owner-scope.plugin';
 import { ALIAS_REGEX, isReservedAlias, MAX_URL_LENGTH } from '@shortlink/shared';
 
@@ -9,7 +9,7 @@ export type LinkDocument = HydratedDocument<Link>;
 
 @Schema({ collection: 'links', timestamps: true })
 export class Link {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, immutable: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true, immutable: true })
   userId!: Types.ObjectId;
 
   /**

@@ -1,14 +1,15 @@
 # @shortlink/api
 
-NestJS + Mongoose backend. Phase 1 contains the data layer only.
+NestJS + Mongoose + Redis backend. Phase 1: data layer. Phase 2: auth (this branch), links, redirect.
 
 ## Commands
 
-| Command                                          | What it does                                                   |
-| ------------------------------------------------ | -------------------------------------------------------------- |
-| `npm test -w @shortlink/api`                     | Jest + mongodb-memory-server (never reads `MONGODB_URI`)       |
-| `npm run seed:memory -w @shortlink/api`          | Seed a throwaway in-memory MongoDB and print a summary         |
-| `MONGODB_URI=... npm run seed -w @shortlink/api` | Seed the project dev DB (`npm run dev:services` gives the URI) |
+| Command                                          | What it does                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `npm test -w @shortlink/api`                     | Jest + Supertest on in-memory mongod and redis-server (never reads `MONGODB_URI`/`REDIS_URL`) |
+| `npm run start:dev -w @shortlink/api`            | Run the API (needs `.env`; `npm run dev:stack` prints the URIs)                               |
+| `npm run seed:memory -w @shortlink/api`          | Seed a throwaway in-memory MongoDB and print a summary                                        |
+| `MONGODB_URI=... npm run seed -w @shortlink/api` | Seed the project dev DB (`npm run dev:services` gives the URI)                                |
 
 `seed` refuses a URI whose database name does not start with `shortlink` and refuses `NODE_ENV=production`.
 It only replaces users under `@seed.shortlink.test` and their data. Password: `SEED_PASSWORD`, or random and printed once.
@@ -26,3 +27,26 @@ about 3,800 clicks over the last 30 days, matching `links.clickCount` and `linkD
 - `sanitizeFilter` and `strictQuery` are on globally (`src/database/mongoose.config.ts`). Operators built by our own
   code must be wrapped with `trusted(...)`, otherwise they are turned into `$eq` and fail.
 - Links are soft-deleted (`deletedAt`); the unique `code` index includes deleted links so a code is never reused.
+
+## Running locally
+
+1. `npm run dev:stack` (in-memory MongoDB + Redis on free ports) and copy the two URIs into `.env`.
+2. Fill `JWT_ACCESS_SECRET`, `REFRESH_TOKEN_SECRET`, `IP_HASH_SECRET` with 32+ random characters
+   (`openssl rand -hex 32`). Leave `TURNSTILE_SECRET` empty in dev: Cloudflare's always-pass test key is used.
+3. `npm run start:dev -w @shortlink/api` → `http://localhost:4000/api/v1`. Mail is printed to the console.
+
+## Auth (ARCHITECTURE §4, §9, §10)
+
+- Access JWT HS256, 15 min, in the response body. Refresh token: opaque 256-bit, cookie `refresh_token`
+  (`HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`, 30 days), stored as HMAC-SHA256, rotated on every use;
+  reusing a rotated token revokes the whole family. `/auth/refresh` and `/auth/logout` refuse cross-site requests.
+- Verify/reset tokens: 256-bit, stored as SHA-256, single use; a new mail makes the previous link invalid.
+  Unknown/used → `TOKEN_INVALID`, past lifetime → `TOKEN_EXPIRED`. Resetting the password revokes every session and
+  marks the email verified (the user proved the mailbox).
+- Login lock: 5 wrong passwords per email+IP in 15 min → `423 ACCOUNT_LOCKED` (unknown emails lock the same way).
+- Rate limits in Redis: auth endpoints 10/min/IP (`429` + `Retry-After`). Redis down → `503 SERVICE_UNAVAILABLE`.
+- Guards for other modules: `JwtAuthGuard` (sets `req.user = { id, emailVerified }`, rejects tokens of deleted users),
+  `EmailVerifiedGuard` (`403 EMAIL_NOT_VERIFIED`), `@CurrentUser()`.
+- `POST /me/delete`: moves every code to `retiredCodes`, drops `link:{code}` cache keys, then deletes links, clicks,
+  daily stats, tokens and the user.
+- Redirect cache key `link:{code}` is owned by `LinkCacheService` (agreed with the redirect module).

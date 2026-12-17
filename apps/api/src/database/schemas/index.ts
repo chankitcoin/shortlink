@@ -7,6 +7,7 @@ import { Link, LinkSchema } from './link.schema';
 import { Click, ClickSchema } from './click.schema';
 import { LinkDailyStat, LinkDailyStatSchema } from './link-daily-stat.schema';
 import { BlockedDomain, BlockedDomainSchema } from './blocked-domain.schema';
+import { RetiredCode, RetiredCodeSchema } from './retired-code.schema';
 
 export * from './user.schema';
 export * from './refresh-token.schema';
@@ -16,6 +17,7 @@ export * from './link.schema';
 export * from './click.schema';
 export * from './link-daily-stat.schema';
 export * from './blocked-domain.schema';
+export * from './retired-code.schema';
 
 export const MODEL_DEFINITIONS: ModelDefinition[] = [
   { name: User.name, schema: UserSchema },
@@ -26,4 +28,5 @@ export const MODEL_DEFINITIONS: ModelDefinition[] = [
   { name: Click.name, schema: ClickSchema },
   { name: LinkDailyStat.name, schema: LinkDailyStatSchema },
   { name: BlockedDomain.name, schema: BlockedDomainSchema },
+  { name: RetiredCode.name, schema: RetiredCodeSchema },
 ];
