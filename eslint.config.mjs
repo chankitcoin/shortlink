@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/.next/**',
       '**/.next-e2e/**',
+      '**/.next-e2e-full/**',
       '**/coverage/**',
       '.dev/**',
       '**/playwright-report/**',

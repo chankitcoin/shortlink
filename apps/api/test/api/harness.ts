@@ -176,7 +176,12 @@ export interface ApiContext {
   close(): Promise<void>;
 }
 
-export async function startApi(opts: InfraOptions = {}): Promise<ApiContext> {
+export interface ApiOptions extends InfraOptions {
+  /** Extra env for the app (e.g. APP_URL/API_URL of the E2E web server). Fake values only. */
+  env?: Record<string, string>;
+}
+
+export async function startApi(opts: ApiOptions = {}): Promise<ApiContext> {
   const infra = await startInfra(opts);
   // Fake values only (never real secrets). The app also reads MONGODB_URI/REDIS_URL from env.
   const env = {
@@ -191,6 +196,7 @@ export async function startApi(opts: InfraOptions = {}): Promise<ApiContext> {
     URL_BLOCKLIST: BLOCKLIST.join(','),
     APP_URL,
     API_URL: APP_URL,
+    ...opts.env,
   };
   Object.assign(process.env, env);
 

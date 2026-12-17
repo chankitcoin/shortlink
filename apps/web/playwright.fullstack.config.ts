@@ -1,0 +1,72 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Full-stack E2E: real Next build + real NestJS API (no MSW).
+ * The API runs from apps/api/test/e2e-server/server.ts on private in-memory MongoDB/Redis
+ * (CI: the workflow's Redis) with fake captcha, DNS, Safe Browsing and mailbox, so nothing
+ * here touches production, real data or outside services. See docs/E2E.md.
+ */
+const webPort = Number(process.env.E2E_FULL_WEB_PORT ?? 3101);
+const apiPort = Number(process.env.E2E_API_PORT ?? 4100);
+const mailPort = Number(process.env.E2E_MAIL_PORT ?? 4101);
+const webUrl = `http://127.0.0.1:${webPort}`;
+const channel = process.env.PW_CHANNEL || undefined;
+
+process.env.E2E_MAIL_URL = `http://127.0.0.1:${mailPort}`;
+process.env.E2E_API_URL = `http://127.0.0.1:${apiPort}`;
+
+export default defineConfig({
+  testDir: './e2e-full',
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  fullyParallel: false,
+  workers: 1,
+  retries: process.env.CI ? 1 : 0,
+  reporter: [['list']],
+  outputDir: 'test-results/fullstack',
+  use: {
+    baseURL: webUrl,
+    trace: 'retain-on-failure',
+    locale: 'th-TH',
+    timezoneId: 'Asia/Bangkok',
+  },
+  projects: [
+    {
+      name: 'fullstack',
+      use: {
+        ...devices['Desktop Chrome'],
+        channel,
+        // Link destinations (http://dest.e2e.test/...) land on the E2E server, never the internet.
+        launchOptions: { args: [`--host-resolver-rules=MAP dest.e2e.test 127.0.0.1:${mailPort}`] },
+      },
+    },
+  ],
+  webServer: [
+    {
+      command: 'npx ts-node --transpile-only test/e2e-server/server.ts',
+      cwd: '../api',
+      url: `http://127.0.0.1:${apiPort}/api/v1/health`,
+      timeout: 180_000,
+      reuseExistingServer: false,
+      // SIGTERM lets the server stop its in-memory MongoDB/Redis instead of leaving them behind.
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 },
+      env: {
+        E2E_API_PORT: String(apiPort),
+        E2E_MAIL_PORT: String(mailPort),
+        E2E_WEB_URL: webUrl,
+      },
+    },
+    {
+      command: `npx next build && npx next start -p ${webPort} -H 127.0.0.1`,
+      url: `${webUrl}/login`,
+      timeout: 300_000,
+      reuseExistingServer: false,
+      env: {
+        API_URL: `http://127.0.0.1:${apiPort}`,
+        NEXT_PUBLIC_API_MOCKING: 'disabled',
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA', // Cloudflare's public test key
+        NEXT_DIST_DIR: '.next-e2e-full',
+      },
+    },
+  ],
+});

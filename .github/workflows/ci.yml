@@ -105,6 +105,9 @@ jobs:
       - name: Run Playwright
         if: steps.has-e2e.outputs.run == 'true'
         run: npm run test:e2e
+      - name: Run full-stack E2E (real API, in-memory MongoDB, Redis service)
+        if: steps.has-e2e.outputs.run == 'true'
+        run: npm run test:e2e:full
       - name: Upload Playwright report
         if: always() && steps.has-e2e.outputs.run == 'true'
         uses: actions/upload-artifact@v4
