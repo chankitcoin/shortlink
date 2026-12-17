@@ -6,6 +6,7 @@ import { LinkDailyStatsRepository } from '../src/database/repositories/link-dail
 import { OwnershipViolationError } from '../src/database/owned.repository';
 import { MissingOwnerScopeError, systemScope } from '../src/database/owner-scope.plugin';
 import { Link } from '../src/database/schemas';
+import { trusted } from '../src/database/mongoose.config';
 
 type LinkWithId = Link & { _id: Types.ObjectId };
 
@@ -211,5 +212,42 @@ describe('soft delete (ARCHITECTURE §9.4)', () => {
     await links.deleteById(alice, aliceLink._id);
     expect(await links.purgeAllForUser(alice)).toBe(1);
     expect(await links.count(bob)).toBe(1);
+  });
+});
+
+// From บอส's review probe of the scope() change (meta.linkId allowed, meta.userId never).
+describe('sibling paths cannot widen the owner scope', () => {
+  it("operators and odd keys never return another user's clicks", async () => {
+    const linkId = new Types.ObjectId();
+    await db.m.Click.insertMany([
+      { timestamp: new Date(), meta: { linkId, userId: alice } },
+      { timestamp: new Date(), meta: { linkId, userId: bob } },
+    ]);
+    const tries: Record<string, unknown>[] = [
+      { $or: [{ 'meta.userId': bob }, { 'meta.linkId': linkId }] },
+      { $nor: [{ 'meta.userId': alice }] },
+      { 'meta.linkId': linkId, $expr: { $eq: ['$meta.userId', bob] } },
+      { 'meta.linkId': trusted({ $exists: true }) },
+      { 'meta.linkId': { $ne: null } },
+    ];
+    for (const f of tries) {
+      let rows: { meta: { userId: unknown } }[] = [];
+      try {
+        rows = (await clicks.find(alice, f)) as never;
+      } catch {
+        continue;
+      }
+      for (const r of rows) expect(String(r.meta.userId)).toBe(String(alice));
+    }
+    for (const bad of [{ meta: { linkId } }, { 'meta.userId': bob }, { 'meta.userId.str': 'x' }]) {
+      expect(() => clicks.find(alice, bad)).toThrow(OwnershipViolationError);
+      expect(() => clicks.count(alice, bad)).toThrow(OwnershipViolationError);
+      expect(() => clicks.aggregate(alice, [], bad)).toThrow(OwnershipViolationError);
+    }
+    const agg = await clicks.aggregate<{ meta: { userId: unknown } }>(alice, [], {
+      'meta.linkId': linkId,
+    });
+    expect(agg).toHaveLength(1);
+    expect(String(agg[0]!.meta.userId)).toBe(String(alice));
   });
 });
