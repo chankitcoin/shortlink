@@ -42,7 +42,7 @@ import {
   type LinkStatus,
 } from '@/lib/api/links';
 import { useAuth } from '@/lib/auth/auth-provider';
-import { bangkokDate, formatShortDate, numberTh } from '@/lib/dates';
+import { bangkokDate, formatDate, numberTh } from '@/lib/dates';
 import { useAsync } from '@/lib/use-async';
 import { CopyButton } from './copy-button';
 import { DeleteLinkDialog } from './delete-link-dialog';
@@ -558,7 +558,7 @@ function LinkCard({ link, onQr, onEdit, onDelete, onToggle }: { link: Link } & R
       <p className="text-sm">
         <span className="font-medium tabular-nums">{numberTh(link.clickCount)}</span> คลิก ·{' '}
         <span className="text-muted-foreground">
-          สร้าง {formatShortDate(bangkokDate(new Date(link.createdAt)))}
+          สร้าง {formatDate(bangkokDate(new Date(link.createdAt)))}
         </span>
       </p>
       <span role="status" aria-live="polite" className="sr-only">

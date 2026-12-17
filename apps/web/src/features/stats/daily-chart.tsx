@@ -14,14 +14,14 @@ import {
 } from 'recharts';
 import { Button } from '@/components/ui/button';
 import type { Series } from '@/lib/api/stats';
-import { formatLongDate, formatShortDate, numberTh } from '@/lib/dates';
+import { formatDate, formatLongDate, formatShortDate, numberTh } from '@/lib/dates';
 
 function ChartTooltip({ active, payload }: Pick<TooltipContentProps, 'active' | 'payload'>) {
   const point = (payload?.[0] as { payload?: Series[number] } | undefined)?.payload;
   if (!active || !point) return null;
   return (
     <div className="rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg">
-      <p className="font-medium">{formatLongDate(point.date)}</p>
+      <p className="font-medium">{formatDate(point.date)}</p>
       <p>{numberTh(point.clicks)} คลิก</p>
     </div>
   );
@@ -85,7 +85,7 @@ export function DailyChart({ series, title = 'คลิกรายวัน' }:
             <tbody>
               {[...series].reverse().map((p) => (
                 <tr key={p.date} className="border-t">
-                  <td className="px-3 py-2">{formatLongDate(p.date)}</td>
+                  <td className="px-3 py-2">{formatDate(p.date)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{numberTh(p.clicks)}</td>
                 </tr>
               ))}
@@ -95,7 +95,7 @@ export function DailyChart({ series, title = 'คลิกรายวัน' }:
       ) : (
         <div role="img" aria-label={seriesSummary(series)} className="h-56 w-full sm:h-64">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={series} margin={{ top: 4, right: 4, bottom: 0, left: -12 }}>
+            <BarChart data={series} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
               <XAxis
                 dataKey="date"
@@ -111,10 +111,13 @@ export function DailyChart({ series, title = 'คลิกรายวัน' }:
                 tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
-                width={48}
+                width={44}
               />
               <Tooltip
                 cursor={{ fill: 'hsl(var(--secondary))' }}
+                isAnimationActive={false}
+                offset={12}
+                allowEscapeViewBox={{ x: false, y: true }}
                 content={({ active, payload }) => (
                   <ChartTooltip active={active} payload={payload} />
                 )}

@@ -101,7 +101,7 @@ export function LinkDetail() {
       {error && <Alert variant="error">{error}</Alert>}
 
       <div className="grid gap-4 md:grid-cols-[1fr_280px]">
-        <Card className="space-y-3">
+        <Card className="flex flex-col gap-3">
           <p className="text-lg font-semibold break-all" data-testid="short-url">
             {data.shortUrl}
           </p>
@@ -120,7 +120,7 @@ export function LinkDetail() {
               <dd>{formatDateTime(data.createdAt)}</dd>
             </div>
           </dl>
-          <div className="flex flex-wrap gap-2">
+          <div className="mt-auto flex flex-wrap gap-2 pt-2">
             <CopyButton text={data.shortUrl} />
             <Button variant="secondary" size="sm" onClick={() => setDialog('edit')}>
               <Pencil aria-hidden="true" />
@@ -133,9 +133,9 @@ export function LinkDetail() {
               </Button>
             )}
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
-              className="text-destructive"
+              className="border-destructive text-destructive"
               onClick={() => setDialog('delete')}
             >
               <Trash2 aria-hidden="true" />

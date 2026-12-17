@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { Dashboard } from '@/features/stats/dashboard';
 import { seriesSummary } from '@/features/stats/daily-chart';
 import { countryLabel, deviceLabel, percent, referrerLabel } from '@/features/stats/labels';
-import { lastDays } from '@/lib/dates';
+import { formatDate, formatDateTime, formatShortDate, lastDays } from '@/lib/dates';
 import { server } from '@/mocks/node';
 import { navigation } from './navigation-mock';
 import { renderSignedIn } from './render';
@@ -100,6 +100,21 @@ describe('Dashboard', () => {
     expect(within(error).getByRole('alert')).toHaveTextContent('โหลดสถิติไม่สำเร็จ');
     await userEvent.click(within(error).getByRole('button', { name: 'ลองใหม่' }));
     await waitFor(() => expect(screen.getByTestId('summary-cards')).toBeInTheDocument());
+  });
+});
+
+describe('date format (one helper for every page)', () => {
+  it('uses short Thai months, Buddhist-era year on tooltips/tables/details', () => {
+    expect(formatShortDate('2026-12-15')).toBe('15 ธ.ค.');
+    expect(formatDate('2026-12-15')).toBe('15 ธ.ค. 69');
+    expect(formatDateTime('2026-12-15T17:30:00.000Z')).toBe('16 ธ.ค. 69 00:30 น.');
+  });
+
+  it('shows the table dates in that format', async () => {
+    renderSignedIn(<Dashboard />);
+    await userEvent.click(await screen.findByRole('button', { name: 'ดูเป็นตาราง' }));
+    const { to } = lastDays(30);
+    expect(within(screen.getByTestId('chart-table')).getByText(formatDate(to))).toBeInTheDocument();
   });
 });
 

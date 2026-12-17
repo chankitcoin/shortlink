@@ -53,14 +53,27 @@ export function formatLongDate(date: string): string {
   return longDate.format(new Date(`${date}T12:00:00Z`));
 }
 
+const mediumDate = new Intl.DateTimeFormat('th-TH', {
+  day: 'numeric',
+  month: 'short',
+  year: '2-digit',
+  timeZone: 'UTC',
+});
+
+/** "15 ธ.ค. 69": the one date format shown in the UI (tooltips, tables, "created"). */
+export function formatDate(date: string): string {
+  return mediumDate.format(new Date(`${date}T12:00:00Z`));
+}
+
 /** Date-time of an ISO timestamp, shown in Bangkok time, 24-hour. */
 export function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat('th-TH', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+  const time = new Intl.DateTimeFormat('th-TH', {
+    hour: '2-digit',
+    minute: '2-digit',
     hourCycle: 'h23',
     timeZone: TIME_ZONE,
   }).format(new Date(iso));
+  return `${formatDate(bangkokDate(new Date(iso)))} ${time} น.`;
 }
 
 const numberFormat = new Intl.NumberFormat('th-TH');

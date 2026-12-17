@@ -142,9 +142,13 @@ describe('LinksPage', () => {
       await waitFor(() =>
         expect(within(dialog).getByLabelText(label)).toHaveAttribute('aria-invalid', 'true'),
       );
-      expect(within(dialog).getByLabelText(label)).toHaveAccessibleDescription(
-        expect.stringContaining(message),
-      );
+      const input = within(dialog).getByLabelText(label);
+      expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
+      // Icon + text, not colour only.
+      const error = document.getElementById(
+        input.getAttribute('aria-describedby')!.split(' ').pop()!,
+      )!;
+      expect(error.querySelector('svg')).not.toBeNull();
     }
   });
 

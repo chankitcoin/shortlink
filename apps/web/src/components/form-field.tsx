@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 
 interface FormFieldProps {
@@ -28,8 +29,9 @@ export function FormField({ id, label, error, hint, children }: FormFieldProps) 
         </div>
       )}
       {error && (
-        <p id={errorId} className="text-sm text-destructive">
-          {error}
+        <p id={errorId} className="flex items-start gap-1.5 text-sm text-destructive">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
     </div>

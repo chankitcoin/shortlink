@@ -96,8 +96,8 @@ function SummaryCards({ data, days }: { data: StatsOverview; days: number }) {
   const today = data.series.at(-1)?.clicks ?? 0;
   const yesterday = data.series.at(-2)?.clicks ?? 0;
   return (
-    <div className="grid gap-4 sm:grid-cols-3" data-testid="summary-cards">
-      <Card className="space-y-1">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4" data-testid="summary-cards">
+      <Card className="col-span-2 space-y-1 sm:col-span-1">
         <h2 className="text-sm text-muted-foreground">คลิกรวม {days} วัน</h2>
         <p className="text-3xl font-semibold tabular-nums">{numberTh(data.totalClicks)}</p>
         <Delta current={data.totalClicks} previous={data.previousTotalClicks} label=" จากช่วงก่อน" />
