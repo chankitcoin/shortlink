@@ -26,6 +26,8 @@ export interface LinkList {
 export interface ListLinksParams {
   q?: string;
   status?: LinkStatus;
+  /** true = active only, false = disabled only, omitted = both */
+  isActive?: boolean;
   page?: number;
   limit?: number;
   sort?: LinkSort;

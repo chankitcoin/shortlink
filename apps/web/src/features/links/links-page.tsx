@@ -50,12 +50,24 @@ import { CreateLinkDialog, EditLinkDialog } from './link-form-dialog';
 import { LinkStatusBadge } from './link-status';
 import { QrDialog } from './qr-dialog';
 
-const STATUS_OPTIONS: { value: '' | LinkStatus; label: string }[] = [
+type StatusFilter = '' | 'active' | 'off' | 'flagged' | 'blocked';
+
+/** Same words and precedence as LinkStatusBadge (blocked > flagged > off > active). */
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: '', label: 'ทุกสถานะ' },
-  { value: 'ok', label: 'ตรวจแล้ว ปลอดภัย' },
+  { value: 'active', label: 'ใช้งาน' },
+  { value: 'off', label: 'ปิดใช้งาน' },
   { value: 'flagged', label: 'รอตรวจสอบ' },
   { value: 'blocked', label: 'ถูกระงับ' },
 ];
+
+/** Turns the filter into API query fields: status=ok plus isActive for the two "ok" states. */
+function statusQuery(filter: StatusFilter): { status?: LinkStatus; isActive?: boolean } {
+  if (filter === 'active') return { status: 'ok', isActive: true };
+  if (filter === 'off') return { status: 'ok', isActive: false };
+  if (filter === 'flagged' || filter === 'blocked') return { status: filter };
+  return {};
+}
 
 const SORT_OPTIONS: { value: LinkSort; label: string }[] = [
   { value: '-createdAt', label: 'ใหม่สุดก่อน' },
@@ -72,7 +84,7 @@ function readFilters(params: URLSearchParams) {
   const page = Number(params.get('page'));
   return {
     q: params.get('q') ?? '',
-    status: (STATUS_OPTIONS.some((o) => o.value === status) ? status : '') as '' | LinkStatus,
+    status: (STATUS_OPTIONS.some((o) => o.value === status) ? status : '') as StatusFilter,
     sort: (SORT_OPTIONS.some((o) => o.value === sort) ? sort : '-createdAt') as LinkSort,
     page: Number.isInteger(page) && page > 0 ? page : 1,
   };
@@ -114,7 +126,7 @@ export function LinksPage() {
       linksApi.list(
         {
           q: filters.q || undefined,
-          status: filters.status || undefined,
+          ...statusQuery(filters.status),
           sort: filters.sort,
           page: filters.page,
           limit: LINKS_PAGE_SIZE,
@@ -252,7 +264,7 @@ export function LinksPage() {
           <Select
             id="links-status"
             value={filters.status}
-            onChange={(e) => setFilters({ status: e.target.value as LinkStatus, page: 1 })}
+            onChange={(e) => setFilters({ status: e.target.value as StatusFilter, page: 1 })}
           >
             {STATUS_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
