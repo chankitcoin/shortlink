@@ -8,6 +8,9 @@ import { CaptchaModule } from './captcha/captcha';
 import { MailModule } from './mail/mail.service';
 import { AuthModule } from './auth/auth.module';
 import { LinksModule } from './links/links.module';
+import { RedirectModule } from './redirect/redirect.module';
+import { HealthModule } from './health/health.module';
+import { JobsModule } from './jobs/jobs.module';
 
 @Module({})
 export class AppModule {
@@ -24,6 +27,9 @@ export class AppModule {
         MailModule,
         AuthModule,
         LinksModule,
+        RedirectModule,
+        HealthModule,
+        JobsModule,
       ],
     };
   }
