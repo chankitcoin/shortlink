@@ -101,6 +101,18 @@ describe('OwnedRepository: the owner cannot be overridden', () => {
     expect(() => links.find(alice, { userId: bob })).toThrow(OwnershipViolationError);
     expect(() => clicks.find(alice, { 'meta.userId': bob })).toThrow(OwnershipViolationError);
     expect(() => clicks.find(alice, { meta: { userId: bob } })).toThrow(OwnershipViolationError);
+    expect(() => clicks.find(alice, { 'meta.userId.x': 1 })).toThrow(OwnershipViolationError);
+  });
+
+  it('allows a sibling of the owner path (meta.linkId) and still scopes to the caller', async () => {
+    const linkId = new Types.ObjectId();
+    await db.m.Click.insertMany([
+      { timestamp: new Date(), meta: { linkId, userId: alice } },
+      { timestamp: new Date(), meta: { linkId, userId: bob } },
+    ]);
+    const rows = await clicks.find(alice, { 'meta.linkId': linkId });
+    expect(rows).toHaveLength(1);
+    expect(String(rows[0]!.meta.userId)).toBe(String(alice));
   });
 
   it('create ignores a userId in the payload', async () => {

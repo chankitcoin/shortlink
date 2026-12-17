@@ -11,6 +11,7 @@ import { LinksModule } from './links/links.module';
 import { RedirectModule } from './redirect/redirect.module';
 import { HealthModule } from './health/health.module';
 import { JobsModule } from './jobs/jobs.module';
+import { StatsModule } from './stats/stats.module';
 
 @Module({})
 export class AppModule {
@@ -29,6 +30,7 @@ export class AppModule {
         LinksModule,
         RedirectModule,
         HealthModule,
+        StatsModule,
         JobsModule,
       ],
     };

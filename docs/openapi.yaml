@@ -515,6 +515,7 @@ paths:
       operationId: getStatsOverview
       tags: [stats]
       summary: Dashboard overview for the current user
+      description: Cached up to 60 s. Days older than 88 days before today come from daily rollups.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/From'
@@ -526,13 +527,35 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [totalClicks, totalLinks, series, topLinks]
+                required:
+                  [
+                    totalClicks,
+                    previousTotalClicks,
+                    totalLinks,
+                    activeLinks,
+                    series,
+                    topLinks,
+                    byCountry,
+                    byDevice,
+                  ]
                 properties:
-                  totalClicks: { type: integer }
-                  totalLinks: { type: integer }
+                  totalClicks:
+                    type: integer
+                    description: Clicks from `from` to `to`, deleted links included (series too)
+                  previousTotalClicks:
+                    type: integer
+                    description: Clicks in the period of the same length right before `from`
+                  totalLinks: { type: integer, description: Links not deleted, whatever the range }
+                  activeLinks:
+                    type: integer
+                    description: Not deleted, isActive, status not blocked, not expired
                   series: { $ref: '#/components/schemas/Series' }
+                  byCountry: { $ref: '#/components/schemas/Breakdown' }
+                  byDevice: { $ref: '#/components/schemas/Breakdown' }
                   topLinks:
                     type: array
+                    maxItems: 5
+                    description: By clicks in the range, high to low; deleted links excluded; title '' when none
                     items:
                       type: object
                       required: [id, code, title, clicks]
@@ -628,7 +651,9 @@ components:
       name: to
       in: query
       required: true
-      description: Last day, inclusive, Asia/Bangkok calendar date
+      description: |
+        Last day, inclusive, Asia/Bangkok calendar date. 400 VALIDATION_ERROR when either date is
+        not a real YYYY-MM-DD, `from` is after `to`, or the range is longer than 366 days.
       schema: { type: string, format: date }
 
   schemas:
@@ -709,6 +734,7 @@ components:
           clicks: { type: integer }
     Breakdown:
       type: array
+      description: Sorted by count (high to low), then key; at most 100 entries
       items:
         type: object
         required: [key, count]
@@ -720,10 +746,18 @@ components:
       required: [series, byCountry, byDevice, byBrowser, byReferrer]
       properties:
         series: { $ref: '#/components/schemas/Series' }
-        byCountry: { $ref: '#/components/schemas/Breakdown' }
-        byDevice: { $ref: '#/components/schemas/Breakdown' }
-        byBrowser: { $ref: '#/components/schemas/Breakdown' }
-        byReferrer: { $ref: '#/components/schemas/Breakdown' }
+        byCountry:
+          allOf: [{ $ref: '#/components/schemas/Breakdown' }]
+          description: ISO 3166-1 alpha-2, 'ZZ' when unknown
+        byDevice:
+          allOf: [{ $ref: '#/components/schemas/Breakdown' }]
+          description: desktop | mobile | tablet | other (bots are not recorded)
+        byBrowser:
+          allOf: [{ $ref: '#/components/schemas/Breakdown' }]
+          description: Chrome, Safari, Firefox, Edge, Opera, Samsung Internet, LINE, Facebook, Instagram, TikTok, Other
+        byReferrer:
+          allOf: [{ $ref: '#/components/schemas/Breakdown' }]
+          description: Referrer host without `www.` (e.g. line.me), or 'direct'
 
   responses:
     ValidationError:
