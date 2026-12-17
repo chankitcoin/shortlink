@@ -76,3 +76,31 @@ export async function apiToken(
 }
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** A new account made through the API (captcha token accepted by the E2E server), unverified. */
+export async function registerUser(
+  request: APIRequestContext,
+  tag: string,
+): Promise<{ email: string; password: string }> {
+  const user = { email: newEmail(tag), password: PASSWORD };
+  const res = await request.post('/api/v1/auth/register', {
+    data: { ...user, name: `E2E ${tag}`, captchaToken: 'e2e-captcha-token' },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return user;
+}
+
+/**
+ * Auth endpoints allow 10 requests/min per client IP (AUTH_RATE_LIMIT) and every test comes from
+ * 127.0.0.1. The E2E server trusts loopback as a proxy, so each test gets its own client IP from
+ * the benchmark range 198.18.0.0/15 (never routed). Use with test.use({ extraHTTPHeaders }).
+ */
+export const ownClientIp = async (
+  // Playwright requires a destructuring pattern as a fixture's first argument.
+  // eslint-disable-next-line no-empty-pattern
+  {}: object,
+  use: (headers: Record<string, string>) => Promise<void>,
+) => {
+  const n = Math.floor(Math.random() * 2 ** 17);
+  await use({ 'X-Forwarded-For': `198.${18 + (n >> 16)}.${(n >> 8) & 255}.${n & 255}` });
+};
