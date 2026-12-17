@@ -1,0 +1,24 @@
+import type { NextConfig } from 'next';
+
+/** API_URL (server only), e.g. http://localhost:4000 — proxies /api/v1/* to NestJS in dev/prod. */
+const apiUrl = process.env.API_URL;
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  poweredByHeader: false,
+  // E2E runs its own dev server in a separate folder so it never clashes with `next build`.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
+  transpilePackages: ['@shortlink/shared'],
+  // Lint runs from the repo root (eslint.config.mjs) in CI.
+  eslint: { ignoreDuringBuilds: true },
+  webpack(config, { isServer }) {
+    // MSW's browser worker has no Node build; the mock only ever starts in the browser.
+    if (isServer) config.resolve.alias = { ...config.resolve.alias, 'msw/browser': false };
+    return config;
+  },
+  async rewrites() {
+    return apiUrl ? [{ source: '/api/v1/:path*', destination: `${apiUrl}/api/v1/:path*` }] : [];
+  },
+};
+
+export default nextConfig;

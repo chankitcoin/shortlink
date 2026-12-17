@@ -1,0 +1,73 @@
+'use client';
+
+import { useState } from 'react';
+import { MailWarning } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Captcha } from '@/components/captcha';
+import { authApi } from '@/lib/api/auth';
+import { ApiError } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth/auth-provider';
+
+/** Shown to signed-in users whose email is not verified yet (ARCHITECTURE §9.2). */
+export function VerifyBanner() {
+  const { user } = useAuth();
+  const [step, setStep] = useState<'idle' | 'captcha' | 'sending' | 'sent'>('idle');
+  const [error, setError] = useState<string | null>(null);
+
+  if (!user || user.emailVerified) return null;
+
+  const send = async (captchaToken: string | null) => {
+    if (!captchaToken) return;
+    setStep('sending');
+    setError(null);
+    try {
+      await authApi.resendVerification({ email: user.email, captchaToken });
+      setStep('sent');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.messageTh : 'ส่งอีเมลไม่สำเร็จ');
+      setStep('captcha');
+    }
+  };
+
+  return (
+    <section
+      aria-label="ยืนยันอีเมล"
+      className="border-b border-warning/60 bg-secondary"
+      data-testid="verify-banner"
+    >
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+        <MailWarning className="size-5 shrink-0 text-warning" aria-hidden="true" />
+        <p className="min-w-0 flex-1 basis-[calc(100%-2rem)] text-sm sm:basis-0">
+          <strong className="font-semibold">ยังไม่ได้ยืนยันอีเมล</strong> ยืนยันที่{' '}
+          <span className="break-words [overflow-wrap:anywhere]">{user.email}</span> เพื่อเริ่มสร้างลิงก์
+        </p>
+        {step === 'idle' && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full sm:w-auto"
+            onClick={() => setStep('captcha')}
+          >
+            ส่งอีเมลยืนยันอีกครั้ง
+          </Button>
+        )}
+        {step === 'sending' && <p className="text-sm text-muted-foreground">กำลังส่ง…</p>}
+        {step === 'sent' && (
+          <p role="status" className="text-sm font-medium text-success">
+            ส่งแล้ว ตรวจกล่องอีเมลของคุณ
+          </p>
+        )}
+        {step === 'captcha' && (
+          <div className="w-full">
+            <Captcha onToken={send} />
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

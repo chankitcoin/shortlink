@@ -1,6 +1,10 @@
 node_modules/
 dist/
 .next/
+.next-e2e/
+playwright-report/
+test-results/
+*.tsbuildinfo
 coverage/
 *.log
 .env
