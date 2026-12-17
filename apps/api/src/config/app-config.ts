@@ -1,3 +1,5 @@
+import { normalizeDomain } from '../common/domain';
+
 /**
  * Typed configuration read once from the environment (ARCHITECTURE §7).
  * Secrets come only from env; nothing here has a real secret default.
@@ -64,19 +66,9 @@ export function parseBlocklist(raw: string | undefined): string[] {
   if (!raw) return [];
   const out = new Set<string>();
   for (const part of raw.split(',')) {
-    const entry = part.trim().replace(/^\.+|\.+$/g, '');
-    if (!entry) continue;
-    let host = '';
-    if (!/[/\\:@?#\s]/.test(entry)) {
-      try {
-        host = new URL(`http://${entry}`).hostname;
-      } catch {
-        host = '';
-      }
-    }
-    if (!host || !host.includes('.')) {
-      throw new ConfigError(`URL_BLOCKLIST entry "${entry}" is not a domain`);
-    }
+    if (!part.trim().replace(/^\.+|\.+$/g, '')) continue;
+    const host = normalizeDomain(part);
+    if (!host) throw new ConfigError(`URL_BLOCKLIST entry "${part.trim()}" is not a domain`);
     out.add(host);
   }
   return [...out];

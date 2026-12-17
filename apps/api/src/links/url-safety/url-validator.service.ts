@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MAX_URL_LENGTH } from '@shortlink/shared';
 import { ApiError } from '../../common/api-error';
 import { APP_CONFIG, AppConfig } from '../../config/app-config';
+import { matchesDomain } from '../../common/domain';
+import { BlockedDomainsService } from './blocked-domains.service';
 import { DnsNotFoundError, DnsResolver } from './dns-resolver';
 import { isIpLiteral, isPublicIp } from './ip';
 import { SafeBrowsingClient } from './safe-browsing';
@@ -33,10 +35,6 @@ function hasUnsafeChar(value: string): boolean {
   return false;
 }
 
-function matchesDomain(host: string, domain: string): boolean {
-  return host === domain || host.endsWith(`.${domain}`);
-}
-
 /**
  * URL rules for new and edited links (ARCHITECTURE §6, test plan API-LNK-03/04/10/11/12/16, SEC-SSRF).
  * The destination is never fetched: only DNS and Safe Browsing are contacted.
@@ -50,6 +48,7 @@ export class UrlValidatorService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly dns: DnsResolver,
     private readonly safeBrowsing: SafeBrowsingClient,
+    private readonly blocked: BlockedDomainsService,
   ) {
     this.selfHosts = [
       ...new Set([config.shortHost, new URL(config.apiUrl).hostname].map((h) => h.toLowerCase())),
@@ -63,7 +62,7 @@ export class UrlValidatorService {
     if (this.selfHosts.some((self) => matchesDomain(host, self))) {
       throw new ApiError('URL_SELF_REFERENCE', 'A short link cannot point to this service');
     }
-    if (this.config.urlBlocklist.some((d) => matchesDomain(host, d))) {
+    if (await this.blocked.isBlocked(host)) {
       throw new ApiError('URL_UNSAFE', 'This domain is blocked');
     }
     await this.checkNetwork(host);
