@@ -1,5 +1,5 @@
 import { captchaSolved, expect, login, test } from '../e2e/fixtures';
-import { FEATURES, PASSWORD, apiToken, bearer, mailLink, newEmail } from './helpers';
+import { FEATURES, PASSWORD, apiToken, bearer, mailLink, newEmail, ownClientIp } from './helpers';
 
 /**
  * E2E-FLOW-01 (test plan §11): sign up → verify email → log in → create a link → redirect
@@ -12,6 +12,7 @@ import { FEATURES, PASSWORD, apiToken, bearer, mailLink, newEmail } from './help
 const DEST = 'http://dest.e2e.test/landing?from=e2e';
 
 test.describe.configure({ mode: 'serial' });
+test.use({ extraHTTPHeaders: ownClientIp });
 
 test('E2E-FLOW-01 sign up → link → redirect → stats', async ({ page, request }) => {
   const email = newEmail('flow');
