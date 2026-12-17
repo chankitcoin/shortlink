@@ -1,7 +1,8 @@
-# Shortlink: Test Plan (ฉบับร่าง v0.4)
+# Shortlink: Test Plan (ฉบับร่าง v0.5)
 
-ผู้จัดทำ: แพร (QA) | วันที่: 2026-12-17 | อ้างอิง: PLAN.md v3, ARCHITECTURE.md v1.2 (§9, §10)
-สถานะ: ใช้งาน ระยะ 2 รัน API test กับโค้ด auth + links จริงแล้ว (main 36912fe) ดู §10
+ผู้จัดทำ: แพร (QA) | วันที่: 2026-12-17 | อ้างอิง: PLAN.md v3, ARCHITECTURE.md v1.3 (§9, §10, §11)
+สถานะ: ใช้งาน ระยะ 2 ปิดแล้ว (main ef1cacb) | ระยะ 3 ดู §11 (E2E full-stack ตัวแรกรันได้แล้ว)
+เปลี่ยนจาก v0.4: เพิ่ม §11 ระยะ 3 (Analytics API + job รายวัน, หน้าลิงก์, Dashboard, audit ความปลอดภัย, E2E full-stack บน API จริง) และคำถามใหม่ §11.7
 เปลี่ยนจาก v0.3: ตามคำตัดสินของไผ่หลังงานบอส (ลบบัญชีรหัสผิด 403, /health 200 degraded / 503, TOKEN_EXPIRED, URL_UNSAFE, id ผิดรูปแบบ 404, PATCH ว่าง 400, QR png, ลิงก์ในเมล /auth/..., userinfo ใน URL → URL_INVALID)
 เปลี่ยนจาก v0.2: ปรับตาม ARCHITECTURE §10 (`POST /me/delete`, `retiredCodes`, 423 `ACCOUNT_LOCKED`, stats เป็นอาร์เรย์ `[{key,count}]`, `sort`, `/health` ok|degraded, cookie `refresh_token`, คำสงวน/ต้องห้ามเพิ่ม) และเพิ่ม §10 test code
 เปลี่ยนจาก v0.1: ปรับตามข้อตกลง ARCHITECTURE §9 (อีเมลซ้ำ, ยังไม่ยืนยันอีเมล, code/alias base36 ไม่แยกตัวพิมพ์, สถานะ redirect, error codes, limit, series เติม 0, Redis ล่ม, สภาพแวดล้อมทดสอบ)
@@ -523,4 +524,88 @@ flowchart LR
 | `security/account-deletion.api.test.ts` | API-ME-03, API-ME-06, SEC-IDOR-08, SEC-RT-04                                     |
 | `security/redis-down.api.test.ts`       | API-LNK-17, SEC-RL-05; API-R-09 และ API-H-02 รอ redirect/health                  |
 
-ยังไม่มี test code: API-LOG-05, API-REF-04 (ต้องใช้ fake time), API-LNK-15b, API-H-02 กรณี Mongo ล่ม, QR/Stats (ระยะ 3), UI/E2E, k6
+ยังไม่มี test code: API-LOG-05, API-REF-04 (ต้องใช้ fake time), API-LNK-15b, API-H-02 กรณี Mongo ล่ม, QR/Stats (ระยะ 3), UI/E2E นอกจาก E2E-FLOW-01 (§11.6), k6
+
+---
+
+## 11) ระยะ 3 (ฟีเจอร์ครบ)
+
+อ้างอิง: งานระยะ 3 ของไผ่ (ภูมิ: Analytics API + job รายวัน, มายด์: หน้าลิงก์ + Dashboard, บอส: audit ความปลอดภัย, ขวัญ: รีวิว UI) และ ARCHITECTURE §5, §10.1, §11
+
+### 11.1 เกณฑ์ออกจากระยะ 3
+
+- test เดิม (ระยะ 1–2) ผ่านทั้งหมด และ `npm test` ที่ root จบเอง (ห้ามใช้ `--forceExit`)
+- API-ST-01–10 และ ST-11–20 ข้างล่างผ่าน ไม่มีบัคค้างระดับวิกฤต/สูง
+- E2E-FLOW-01 ผ่านครบทุกขั้นบน API จริง ทั้งขั้นที่ผ่าน UI และขั้นสถิติ (§11.6) ไม่มีขั้นที่ข้าม
+- UI-A11Y-01/02 และ UI-CH-01–06 ผ่านทั้ง Light และ Dark (ใช้รายการจุดแก้ของขวัญเป็น checklist)
+- checklist ใน §11.5 ครบ และมี test อัตโนมัติรองรับทุกข้อที่ทำได้
+
+### 11.2 Analytics API และ job สรุปรายวัน (ภูมิ) — เพิ่มจาก §2.11
+
+| ID        | กรณี                                                        | คาดหวัง                                                                      | P   |
+| --------- | ---------------------------------------------------------- | --------------------------------------------------------------------------- | --- |
+| API-ST-11 | user B ขอ `/links/:id/stats` ของลิงก์ user A                 | 404 `NOT_FOUND` (เหมือน id ไม่มีจริง) ไม่บอกว่ามีลิงก์อยู่                             | P1  |
+| API-ST-12 | id ผิดรูปแบบ / ลิงก์ที่ลบแล้ว                                     | 404 `NOT_FOUND` ไม่ 500                                                      | P1  |
+| API-ST-13 | `from`/`to` ส่งเป็น object หรือ array (`from[$gt]=`)          | 400 `VALIDATION_ERROR` ไม่ส่งต่อเข้า query (ต่อจาก SEC-NOSQL)                    | P1  |
+| API-ST-14 | job รายวันรันซ้ำวันเดิม 2 ครั้ง                                   | ยอดใน `linkDailyStats` ไม่เบิ้ล (upsert ตาม `{linkId, date}`)                  | P1  |
+| API-ST-15 | คลิกเวลา 23:59:59 และ 00:00:00 ตามเวลาไทย แล้วรัน job ของวันนั้น | แยกวันถูกต้อง ยอดรวมของ job เท่ากับยอดดิบจาก `clicks`                             | P1  |
+| API-ST-16 | job เขียน `userId` ของเจ้าของลิงก์ลงทุกแถว ผ่าน OwnedRepository  | ไม่มีแถวที่ไม่มี `userId` หรือ `userId` ผิดคน                                       | P1  |
+| API-ST-17 | ลิงก์ที่ไม่มีคลิก                                                 | 200, series เป็น 0 ทุกวัน, breakdown เป็นอาร์เรย์ว่าง                              | P2  |
+| API-ST-18 | redirect 1 ครั้งจาก IP ภายใน แล้วรอ worker                    | `byCountry = [{key:"ZZ",count:1}]`, ผลรวม byDevice/byBrowser/byReferrer = 1 | P1  |
+| API-ST-19 | ไม่มี token / token ของ user ที่ลบบัญชีแล้ว                       | 401 `UNAUTHORIZED`                                                          | P1  |
+| API-ST-20 | ลิงก์ที่มี 100,000 คลิก ช่วง 30 วัน (ข้อมูลสร้างใน memory DB)         | ตอบภายใน 1 วินาทีบนเครื่อง CI (P95 ของ 20 ครั้ง) เป็นตัวเลขเทียบรอบต่อรอบ ไม่ใช่ SLA    | P3  |
+
+### 11.3 หน้าจัดการลิงก์ (มายด์)
+
+| ID        | กรณี                                                                                                | คาดหวัง                                                                         | P   |
+| --------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --- |
+| UI-LNK-01 | สร้างลิงก์จากฟอร์ม (มี/ไม่มี alias)                                                                       | ลิงก์ใหม่ขึ้นบนสุดของตาราง, คัดลอก shortUrl ได้                                        | P1  |
+| UI-LNK-02 | ค้นหาด้วยบางส่วนของ URL/ชื่อ/alias และ query พิเศษ (`.*`, `$`, ภาษาไทย)                                  | ผลตรง ไม่ error (ต่อจาก API-LST-07)                                              | P1  |
+| UI-LNK-03 | แก้ปลายทาง / ปิด-เปิดลิงก์ / ลบ (มีหน้าต่างยืนยัน)                                                           | ตารางอัปเดตโดยไม่ต้อง reload, ลบแล้ว redirect 404                                  | P1  |
+| UI-LNK-04 | error ทุก code ที่ API ตอบตอนสร้าง/แก้ (`URL_INVALID`, `URL_UNSAFE`, `ALIAS_TAKEN`, `RATE_LIMITED` ฯลฯ) | แสดงข้อความไทยจาก `ERROR_MESSAGES_TH` ตรงช่องที่เกี่ยวข้อง ไม่แสดง code ดิบ (UI-ERR-01) | P1  |
+| UI-LNK-05 | ดู/ดาวน์โหลด QR (PNG/SVG) ใน Dark mode                                                               | QR มีพื้นขาว สแกนได้ (UI-QR-01)                                                    | P1  |
+| UI-LNK-06 | รายการ > 1 หน้า, ไม่มีลิงก์เลย                                                                          | แบ่งหน้าถูกต้อง, มี empty state                                                     | P2  |
+| UI-LNK-07 | 375px                                                                                              | ตารางเป็น card หรือ scroll ในกล่อง ไม่มี scroll แนวนอนทั้งหน้า (UI-RWD-01)             | P1  |
+| UI-LNK-08 | ชื่อลิงก์มี `<script>` / `<img onerror>`                                                                | แสดงเป็นข้อความ ไม่รัน (SEC-XSS)                                                   | P1  |
+
+หมายเหตุ: ตอนนี้มี unit test `apps/web/test/errors.test.ts` เช็กแล้วว่าทุก code ใน `ERROR_CODES` มีข้อความไทย UI-LNK-04 จะเช็กเพิ่มว่าหน้าจอแสดงข้อความนั้นจริง
+
+### 11.4 Dashboard และกราฟ (มายด์ + ภูมิ)
+
+| ID       | กรณี                                                                                | คาดหวัง                                        | P   |
+| -------- | ---------------------------------------------------------------------------------- | --------------------------------------------- | --- |
+| UI-DB-01 | ตัวเลขบน Dashboard (คลิกรวม, จำนวนลิงก์, top links) เทียบกับ `/stats/overview` ช่วงเดียวกัน | ตรงกันทุกตัว                                     | P1  |
+| UI-DB-02 | เปลี่ยนช่วงวัน (7/30/90 วัน)                                                            | ยิง API ด้วย from/to ตามเวลาไทย กราฟเปลี่ยนตาม    | P1  |
+| UI-DB-03 | API stats ตอบ 503 / ช้า 5 วินาที                                                      | มี loading และข้อความ error ภาษาไทย ไม่ค้างหน้าขาว | P2  |
+| UI-DB-04 | กราฟทั้ง 2 โหมดสี                                                                     | ตาม UI-CH-01–06 และรายการจุดแก้ของขวัญ           | P1  |
+
+### 11.5 Audit ความปลอดภัย (บอสทำ, แพรเช็กซ้ำ)
+
+| ID           | สิ่งที่ตรวจ                                                                                                                               | วิธีตรวจ                                                  | P   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --- |
+| SEC-HDR-01   | API: Helmet ครบ (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`) ทุก endpoint รวม redirect และ error | supertest ไล่ทุก route ที่ลงทะเบียน                          | P1  |
+| SEC-HDR-02   | Web: CSP (ไม่มี `unsafe-eval`, `frame-ancestors 'none'`), `X-Content-Type-Options`, `Referrer-Policy` ทุกหน้า                             | Playwright อ่าน response headers ของทุกหน้าใน §4.1         | P1  |
+| SEC-CORS-01  | CORS ยอมแค่ `APP_URL`; origin อื่นไม่มี `Access-Control-Allow-Origin` และไม่มี credentials                                                   | supertest ส่ง Origin ปลอม                                | P1  |
+| SEC-CSRF-01  | endpoint ที่ใช้ cookie (`/auth/refresh`, `/auth/logout`) ปฏิเสธ `Origin` อื่นและ `Sec-Fetch-Site: cross-site`                               | มีแล้วบางส่วนใน auth test, เติมให้ครบทุก endpoint ที่อ่าน cookie | P1  |
+| SEC-RL-06    | rate limit redirect ต่อ IP ทำงาน และ Redis ล่มแล้วปล่อยผ่าน (fail-open)                                                                    | ต่อจาก API-R-09                                          | P1  |
+| SEC-NOSQL-07 | query/body ของ endpoint ใหม่ระยะ 3 (stats) ส่ง object แทน string                                                                        | 400 ทุกตัว (API-ST-13)                                    | P1  |
+
+### 11.6 E2E full-stack (Playwright บน API จริง)
+
+- **E2E-FLOW-01** (`apps/web/e2e-full/flow.spec.ts`): สมัคร → เปิดลิงก์ยืนยันจากเมล → ล็อกอิน + reload → สร้างลิงก์ → redirect ถึงปลายทาง → นับคลิก (`clickCount = 1`) → สถิติของลิงก์ (ครอบคลุม E2E-01 และ E2E-05 ใน §4.3)
+- รันด้วย `npm run test:e2e:full` ไม่ใช้ MSW: web build จริง และ API จริงจาก `apps/api/test/e2e-server/server.ts`
+  - API ใช้ mongodb-memory-server + redis-memory-server (ใน CI ใช้ Redis service) ไม่ใช้ MongoDB ของ OpenBot
+  - ของปลอม: captcha, DNS, Safe Browsing, กล่องเมลใน memory
+  - ปลายทางของลิงก์ `http://dest.e2e.test` ถูก map เข้าหน้าในเครื่อง ไม่ออกอินเทอร์เน็ต
+- ขั้นที่ฟีเจอร์ยังไม่ merge จะเปลี่ยนเองเมื่อโค้ดเข้า main:
+  - สร้างลิงก์: ใช้ API ด้วย session ของ browser ไปก่อน จนกว่า `/app/links` จะไม่ใช่ ComingSoon แล้วจึงใช้ UI
+  - สถิติ: ข้ามพร้อมหมายเหตุ จนกว่าจะมี route `:id/stats` ใน API
+  - บังคับให้ขั้นเหล่านี้รันด้วย `E2E_FEATURES=statsApi,linksUi` หรือ `all`
+- **E2E-11 (ใหม่, P1):** เปิด 2 แท็บแล้ว reload พร้อมกัน ทั้งคู่ refresh ด้วย cookie เดียวกัน ระบบตรวจ reuse อาจเพิกถอน session จนผู้ใช้หลุดทั้ง 2 แท็บ (เจอระหว่างเขียน E2E-FLOW-01: test เรียก refresh ชนกับ browser แล้วได้ 401 ซึ่งฝั่ง API ทำถูกตามที่ออกแบบ ยังไม่ได้ทดสอบกรณี 2 แท็บจริง)
+- ลำดับถัดไปตามงานที่ทยอยเสร็จ: E2E-02 (ยังไม่ยืนยันอีเมล), E2E-03 (รีเซ็ตรหัส), E2E-04 (จัดการลิงก์ครบวงจร), E2E-06 (QR), E2E-09 (ลบบัญชี)
+
+### 11.7 คำถามสำหรับไผ่
+
+1. `shortUrl` = `APP_URL/:code` แต่ตอนนี้ web ไม่มี route `/:code` (redirect อยู่ที่ `/api/v1/r/:code` และวิธีต่อ proxy จะตัดสินตอน deploy ตาม ARCHITECTURE §11 ข้อ 7) E2E-FLOW-01 จึงเปิด `/api/v1/r/:code` แทนการเปิด shortUrl ที่ผู้ใช้คัดลอก จะให้ใช้แบบนี้ไปจนถึง staging ไหม หรือจะเพิ่ม rewrite `/:code` ใน Next สำหรับ dev/E2E
+2. เพิ่ม `npm run test:e2e:full` เป็นอีกขั้นใน job `e2e` ของ CI แล้ว (เพิ่มเวลาราว 1–2 นาที) โอเคไหม หรือจะแยกเป็น job ของตัวเอง
+3. กรณี E2E-11 (2 แท็บ refresh พร้อมกัน): ถ้าผลคือหลุดทั้งคู่ จะให้นับเป็นบัค (เช่น ให้เวลาผ่อนผันสั้น ๆ สำหรับ token ก่อนหน้า หรือให้ FE ใช้ lock ข้ามแท็บ) หรือยอมรับตามการออกแบบ

@@ -1,0 +1,74 @@
+/**
+ * Real API for full-stack E2E (apps/web/playwright.fullstack.config.ts). Test-only, never deployed.
+ *
+ * - Same app and fakes as the API contract tests (test/api/harness.ts): private
+ *   mongodb-memory-server, redis-memory-server (CI: the workflow's Redis), fake captcha, DNS,
+ *   Safe Browsing and an in-memory mailbox. Nothing calls Cloudflare, Google or a real mailbox.
+ * - The browser stub of Turnstile sends E2E_CAPTCHA_TOKEN; only that token passes.
+ * - A second port on 127.0.0.1 is not part of the app. It serves the mailbox to the tests
+ *   (GET /mail/last?to=&kind= → { token, link }) and a fake destination page (GET /landing)
+ *   that the browser reaches for http://dest.e2e.test via --host-resolver-rules.
+ *
+ * Run: npx ts-node --transpile-only test/e2e-server/server.ts (from apps/api)
+ */
+import http from 'node:http';
+import { startApi } from '../api/harness';
+
+const API_PORT = Number(process.env.E2E_API_PORT ?? 4100);
+const MAIL_PORT = Number(process.env.E2E_MAIL_PORT ?? 4101);
+const WEB_URL = process.env.E2E_WEB_URL ?? 'http://127.0.0.1:3101';
+export const E2E_CAPTCHA_TOKEN = 'e2e-captcha-token';
+
+async function main() {
+  const ctx = await startApi({
+    dbName: 'shortlink_test_e2e',
+    // The browser talks to the API through Next's /api/v1 rewrite, so both are the web origin.
+    env: { APP_URL: WEB_URL, API_URL: WEB_URL, CLICK_FLUSH_MS: '50', TRUST_PROXY: 'loopback' },
+  });
+  ctx.captcha.verify = async (token: string) => {
+    ctx.captcha.calls.push(token);
+    return token === E2E_CAPTCHA_TOKEN;
+  };
+  await ctx.app.listen(API_PORT, '127.0.0.1');
+
+  const mailbox = http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (req.method === 'GET' && url.pathname === '/landing') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><title>dest</title><h1>dest-e2e-landing</h1>');
+      return;
+    }
+    if (req.method !== 'GET' || url.pathname !== '/mail/last') {
+      res.writeHead(404).end();
+      return;
+    }
+    const to = url.searchParams.get('to') ?? '';
+    const kind = url.searchParams.get('kind');
+    const mail = ctx.mail
+      .to(to)
+      .filter((m) => !kind || m.kind === kind)
+      .at(-1);
+    const link = mail ? /https?:\/\/\S+token=[A-Za-z0-9_-]+/.exec(mail.text)?.[0] : undefined;
+    const token = link ? new URL(link).searchParams.get('token') : undefined;
+    res.writeHead(link ? 200 : 404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(link ? { token, link } : { error: 'no mail' }));
+  });
+  await new Promise<void>((resolve) => mailbox.listen(MAIL_PORT, '127.0.0.1', resolve));
+  console.log(`E2E API ready on http://127.0.0.1:${API_PORT} (mailbox :${MAIL_PORT})`);
+
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    mailbox.close();
+    await ctx.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void stop());
+  process.on('SIGTERM', () => void stop());
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

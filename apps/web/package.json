@@ -8,7 +8,8 @@
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:full": "playwright test -c playwright.fullstack.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",
