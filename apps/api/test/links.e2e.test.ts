@@ -5,7 +5,12 @@ import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { systemScope } from '../src/database/owner-scope.plugin';
 import { LinkSafetyRecheckService } from '../src/links/link-safety-recheck.service';
-import { APP_URL, signUp, startApp, TestApp } from './app-helpers';
+import {
+  BLOCKED_DOMAINS_TTL_MS,
+  BlockedDomainsService,
+} from '../src/links/url-safety/blocked-domains.service';
+import type { BlockedDomainsRepository } from '../src/database/repositories/blocked-domains.repository';
+import { APP_URL, signUp, startApp, testConfig, TestApp } from './app-helpers';
 
 jest.setTimeout(120_000);
 
@@ -316,6 +321,120 @@ describe('create (API-LNK)', () => {
     const res = await create(a, { originalUrl });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('URL_SELF_REFERENCE');
+  });
+});
+
+describe('blockedDomains collection (LNK-10, SEC-SSRF-07)', () => {
+  const blocked = () => t.app.get(BlockedDomainsService);
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await t.db.m.BlockedDomain.deleteMany({});
+    blocked().invalidate();
+  });
+
+  it.each([
+    'https://dbbad.example/',
+    'https://X.DBBAD.EXAMPLE./path',
+    'http://deep.sub.dbbad.example:8080/',
+    'https://bücher-db.test/',
+    'https://xn--bcher-db-65a.test/',
+  ])('a domain stored in the collection blocks %s with URL_UNSAFE', async (originalUrl) => {
+    await t.db.m.BlockedDomain.create([
+      { domain: 'dbbad.example', reason: 'test' },
+      { domain: 'Bücher-DB.test.', reason: 'IDN entry' },
+    ]);
+    blocked().invalidate();
+    const res = await create(a, { originalUrl });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('URL_UNSAFE');
+  });
+
+  it('a look-alike that is not a subdomain is allowed', async () => {
+    await t.db.m.BlockedDomain.create({ domain: 'dbbad.example' });
+    blocked().invalidate();
+    expect((await create(a, { originalUrl: 'https://notdbbad.example/' })).status).toBe(201);
+  });
+
+  it('env URL_BLOCKLIST still applies alongside the collection', async () => {
+    await t.db.m.BlockedDomain.create({ domain: 'dbbad.example' });
+    blocked().invalidate();
+    expect((await create(a, { originalUrl: 'https://x.bad.test/' })).body.error.code).toBe(
+      'URL_UNSAFE',
+    );
+    expect((await create(a, { originalUrl: 'https://dbbad.example/' })).body.error.code).toBe(
+      'URL_UNSAFE',
+    );
+  });
+
+  it('a new entry takes effect after the cache TTL (~60 s), for create and PATCH', async () => {
+    blocked().invalidate();
+    const link = await mustCreate(a, { originalUrl: 'https://later.example/' }); // loads the cache
+    await t.db.m.BlockedDomain.create({ domain: 'later.example' });
+    expect((await create(a, { originalUrl: 'https://later.example/2' })).status).toBe(201);
+
+    const now = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(now + BLOCKED_DOMAINS_TTL_MS + 1000);
+    expect((await create(a, { originalUrl: 'https://later.example/3' })).body.error?.code).toBe(
+      'URL_UNSAFE',
+    );
+    const patch = await t.http
+      .patch(`${L}/${link.id}`)
+      .set(auth(a))
+      .send({ originalUrl: 'https://www.later.example/' });
+    expect(patch.status).toBe(400);
+    expect(patch.body.error.code).toBe('URL_UNSAFE');
+  });
+});
+
+describe('BlockedDomainsService cache (unit)', () => {
+  function fakeRepo(lists: Array<string[] | Error>) {
+    let call = 0;
+    const repo = {
+      calls: 0,
+      async allDomains() {
+        repo.calls += 1;
+        const next = lists[Math.min(call++, lists.length - 1)];
+        if (next instanceof Error) throw next;
+        return next!;
+      },
+    };
+    return repo;
+  }
+  const make = (repo: ReturnType<typeof fakeRepo>) =>
+    new BlockedDomainsService(
+      testConfig({ urlBlocklist: ['env.example'] }),
+      repo as unknown as BlockedDomainsRepository,
+    );
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('loads once for parallel checks and ignores junk entries', async () => {
+    const repo = fakeRepo([['ok.example', 'http://junk/x', 'single', 'BAD.example.']]);
+    const svc = make(repo);
+    const results = await Promise.all(
+      ['a.ok.example', 'bad.example', 'fine.example', 'env.example', 'junk'].map((h) =>
+        svc.isBlocked(h),
+      ),
+    );
+    expect(results).toEqual([true, true, false, true, false]);
+    expect(repo.calls).toBe(1);
+  });
+
+  it('keeps the last list when a refresh fails; with no list at all it fails closed (503)', async () => {
+    const repo = fakeRepo([['old.example'], new Error('mongo down')]);
+    const svc = make(repo);
+    expect(await svc.isBlocked('old.example')).toBe(true);
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + BLOCKED_DOMAINS_TTL_MS + 1);
+    expect(await svc.isBlocked('old.example')).toBe(true);
+    expect(repo.calls).toBe(2);
+
+    const down = make(fakeRepo([new Error('mongo down')]));
+    await expect(down.isBlocked('x.example')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    // Env entries never need the database.
+    expect(await down.isBlocked('env.example')).toBe(true);
   });
 });
 

@@ -6,6 +6,7 @@ import { LinksRepository } from './repositories/links.repository';
 import { ClicksRepository } from './repositories/clicks.repository';
 import { LinkDailyStatsRepository } from './repositories/link-daily-stats.repository';
 import { RetiredCodesRepository } from './repositories/retired-codes.repository';
+import { BlockedDomainsRepository } from './repositories/blocked-domains.repository';
 
 configureMongoose();
 
@@ -14,6 +15,7 @@ const repositories = [
   ClicksRepository,
   LinkDailyStatsRepository,
   RetiredCodesRepository,
+  BlockedDomainsRepository,
 ];
 
 @Global()

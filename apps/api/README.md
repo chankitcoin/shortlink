@@ -58,8 +58,8 @@ about 3,800 clicks over the last 30 days, matching `links.clickCount` and `linkD
 - Codes: random base36 × 7 (CSPRNG, 5 tries) or an alias (lower-cased, `ALIAS_REGEX`, reserved words →
   `ALIAS_RESERVED`). A code is free only if it is in neither `links` (deleted ones included) nor `retiredCodes`.
 - URL check (`UrlValidatorService`): http/https only, no user:password, no control characters; stored in WHATWG
-  normal form (punycode host). Own domain → `URL_SELF_REFERENCE`; `URL_BLOCKLIST` (subdomains too) →
-  `URL_UNSAFE`; IP literal or any DNS answer that is not public unicast → `URL_PRIVATE_NETWORK`; unknown domain →
+  normal form (punycode host). Own domain → `URL_SELF_REFERENCE`; env `URL_BLOCKLIST` + the `blockedDomains`
+  collection (read at most every 60 s per process; subdomains and IDN match) → `URL_UNSAFE`; IP literal or any DNS answer that is not public unicast → `URL_PRIVATE_NETWORK`; unknown domain →
   `URL_INVALID`; DNS failure → 503. The destination itself is never fetched.
 - Safe Browsing (`SafeBrowsingClient`): unsafe → `URL_UNSAFE`; no answer → saved as `status=flagged` with
   `safetyCheckPending`, settled later by `LinkSafetyRecheckService.run()` (needs a scheduler). Without
