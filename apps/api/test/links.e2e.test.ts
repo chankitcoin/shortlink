@@ -609,6 +609,54 @@ describe('get / patch / delete (API-ID)', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('PATCH originalUrl shares the 30/hour quota with create; title/isActive do not count', async () => {
+    const u = await signUp(t, email('patch-quota'));
+    const link = await mustCreate(u, { originalUrl: 'https://example.com/q0' });
+    for (let i = 1; i < 30; i += 1) {
+      const res = await t.http
+        .patch(`${L}/${link.id}`)
+        .set(auth(u))
+        .send({ originalUrl: `https://example.com/q${i}` });
+      expect(res.status).toBe(200);
+    }
+    const over = await t.http
+      .patch(`${L}/${link.id}`)
+      .set(auth(u))
+      .send({ originalUrl: 'https://example.com/q30' });
+    expect(over.status).toBe(429);
+    expect(over.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+    expect((await linkDoc(link.id))?.originalUrl).toBe('https://example.com/q29');
+    expect((await create(u, { originalUrl: 'https://example.com/new' })).status).toBe(429);
+
+    const meta = await t.http
+      .patch(`${L}/${link.id}`)
+      .set(auth(u))
+      .send({ title: 'still ok', isActive: false });
+    expect(meta.status).toBe(200);
+  });
+
+  it('PATCH originalUrl is 429 once the daily quota is used', async () => {
+    const u = await signUp(t, email('patch-daily'));
+    const link = await mustCreate(u, { originalUrl: 'https://example.com/d0' });
+    await t.redis.set(`rl:link:d:${u.userId}`, 100, 'EX', 86_400);
+    const res = await t.http
+      .patch(`${L}/${link.id}`)
+      .set(auth(u))
+      .send({ originalUrl: 'https://example.com/d1' });
+    expect(res.status).toBe(429);
+  });
+
+  it("PATCH on another user's link is 404 and does not use the caller's quota", async () => {
+    const owner = await mustCreate(a, { originalUrl: 'https://example.com/owned' });
+    const u = await signUp(t, email('patch-idor'));
+    await t.http
+      .patch(`${L}/${owner.id}`)
+      .set(auth(u))
+      .send({ originalUrl: 'https://example.com/x' });
+    expect(await t.redis.get(`rl:link:h:${u.userId}`)).toBeNull();
+  });
+
   it('ID-07: empty PATCH is 400', async () => {
     const link = await mustCreate(a, { originalUrl: 'https://example.com/empty' });
     const res = await t.http.patch(`${L}/${link.id}`).set(auth(a)).send({});

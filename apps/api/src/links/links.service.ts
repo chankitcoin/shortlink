@@ -12,7 +12,10 @@ import { randomCode } from './code-generator';
 import { CreateLinkDto, ListLinksQuery, UpdateLinkDto } from './dto/link.dto';
 import { UrlValidatorService } from './url-safety/url-validator.service';
 
-/** Link creation limits per user (ARCHITECTURE §6). Fail-closed: Redis down → 503 (§9.8). */
+/**
+ * Per-user quota for new URLs (ARCHITECTURE §6): creating a link and PATCHing its originalUrl both count.
+ * Fail-closed: Redis down → 503 (§9.8).
+ */
 export const LINK_CREATE_LIMITS = [
   { bucket: 'link:h', limit: 30, windowSeconds: 3600 },
   { bucket: 'link:d', limit: 100, windowSeconds: 86_400 },
@@ -53,9 +56,7 @@ export class LinksService {
   ) {}
 
   async create(userId: string, dto: CreateLinkDto): Promise<LinkView> {
-    for (const l of LINK_CREATE_LIMITS) {
-      await this.limiter.consume(`rl:${l.bucket}:${userId}`, l.limit, l.windowSeconds);
-    }
+    await this.consumeUrlQuota(userId);
     const alias = dto.alias === undefined ? null : this.checkAlias(dto.alias);
     const url = await this.urls.check(dto.originalUrl);
     const data: Partial<Link> = {
@@ -116,6 +117,8 @@ export class LinksService {
     if (dto.title !== undefined) update.title = dto.title;
     if (dto.isActive !== undefined) update.isActive = dto.isActive;
     if (dto.originalUrl !== undefined) {
+      // A new URL costs the same DNS + Safe Browsing work as a new link, so it shares that quota.
+      await this.consumeUrlQuota(userId);
       const url = await this.urls.check(dto.originalUrl);
       update.originalUrl = url.href;
       // A blocked link stays blocked whatever its new URL is; only moderation lifts it.
@@ -159,6 +162,13 @@ export class LinksService {
       createdAt: l.createdAt,
       updatedAt: l.updatedAt,
     };
+  }
+
+  /** 30/hour + 100/day per user for create and PATCH originalUrl together; Redis down → 503. */
+  private async consumeUrlQuota(userId: string): Promise<void> {
+    for (const l of LINK_CREATE_LIMITS) {
+      await this.limiter.consume(`rl:${l.bucket}:${userId}`, l.limit, l.windowSeconds);
+    }
   }
 
   private shortUrl(code: string): string {

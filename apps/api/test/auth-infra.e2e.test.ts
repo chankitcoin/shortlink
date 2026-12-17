@@ -133,5 +133,19 @@ describe('Redis down: link creation is fail-closed (§9.8)', () => {
 
     const list = await t.http.get('/api/v1/links').set('Authorization', `Bearer ${token}`);
     expect(list.status).toBe(200);
+
+    const link = await t.db.m.Link.create({
+      userId: user._id,
+      code: 'down-link',
+      originalUrl: 'https://example.com/',
+    });
+    const patch = await t.http
+      .patch(`/api/v1/links/${String(link._id)}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ originalUrl: 'https://example.org/' });
+    expect(patch.status).toBe(503);
+    expect(
+      (await t.db.m.Link.findOne({ userId: user._id, _id: link._id }).lean())?.originalUrl,
+    ).toBe('https://example.com/');
   });
 });

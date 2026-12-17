@@ -2,11 +2,11 @@ import type { MailMessage } from './mail.service';
 
 /**
  * Links are always built from APP_URL, never from the request Host header (test plan API-PW-07).
- * Web routes /app/verify-email, /app/reset-password, /app/forgot-password are proposed;
- * confirm with the frontend before release.
+ * Web routes /auth/verify-email, /auth/reset-password, /auth/forgot-password (frontend routes,
+ * ไผ่'s decision; "auth" is a reserved alias so it can never be a short code).
  */
 export function verifyEmailMail(appUrl: string, to: string, token: string): MailMessage {
-  const link = `${appUrl}/app/verify-email?token=${encodeURIComponent(token)}`;
+  const link = `${appUrl}/auth/verify-email?token=${encodeURIComponent(token)}`;
   return {
     kind: 'verify-email',
     to,
@@ -16,7 +16,7 @@ export function verifyEmailMail(appUrl: string, to: string, token: string): Mail
 }
 
 export function passwordResetMail(appUrl: string, to: string, token: string): MailMessage {
-  const link = `${appUrl}/app/reset-password?token=${encodeURIComponent(token)}`;
+  const link = `${appUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
   return {
     kind: 'password-reset',
     to,
@@ -30,6 +30,6 @@ export function duplicateSignupMail(appUrl: string, to: string): MailMessage {
     kind: 'duplicate-signup',
     to,
     subject: 'มีคนพยายามสมัครด้วยอีเมลของคุณ (Shortlink)',
-    text: `มีการสมัครบัญชีใหม่ด้วยอีเมลนี้ แต่อีเมลนี้มีบัญชีอยู่แล้ว\nถ้าเป็นคุณและลืมรหัสผ่าน ตั้งรหัสใหม่ได้ที่ ${appUrl}/app/forgot-password\nถ้าไม่ใช่คุณ ไม่ต้องทำอะไร`,
+    text: `มีการสมัครบัญชีใหม่ด้วยอีเมลนี้ แต่อีเมลนี้มีบัญชีอยู่แล้ว\nถ้าเป็นคุณและลืมรหัสผ่าน ตั้งรหัสใหม่ได้ที่ ${appUrl}/auth/forgot-password\nถ้าไม่ใช่คุณ ไม่ต้องทำอะไร`,
   };
 }

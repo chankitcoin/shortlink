@@ -68,7 +68,7 @@ describe('register (API-REG)', () => {
     const doc = await t.db.m.User.findOne({ email: e }).select('+passwordHash').lean();
     expect(doc?.passwordHash.startsWith('$argon2id$')).toBe(true);
     const mail = t.mail.lastTo(e, 'verify-email');
-    expect(mail?.text).toContain(`${APP_URL}/app/verify-email?token=`);
+    expect(mail?.text).toContain(`${APP_URL}/auth/verify-email?token=`);
     expect(mail?.text).not.toContain('evil.test');
   });
 
@@ -92,7 +92,7 @@ describe('register (API-REG)', () => {
     expect(Object.keys(second.body.user).sort()).toEqual(Object.keys(first.body.user).sort());
     expect(second.body.user.id).not.toBe(first.body.user.id);
     expect(await t.db.m.User.countDocuments({ email: e })).toBe(1);
-    expect(t.mail.lastTo(e, 'duplicate-signup')).toBeDefined();
+    expect(t.mail.lastTo(e, 'duplicate-signup')?.text).toContain(`${APP_URL}/auth/forgot-password`);
   });
 
   it('missing or failing captcha → no user', async () => {
@@ -361,7 +361,7 @@ describe('password reset (API-PW)', () => {
     expect(unknown.status).toBe(204);
     expect(known.text).toBe(unknown.text);
     expect(t.mail.sent).toHaveLength(1);
-    expect(t.mail.sent[0]?.text).toContain(`${APP_URL}/app/reset-password?token=`);
+    expect(t.mail.sent[0]?.text).toContain(`${APP_URL}/auth/reset-password?token=`);
     expectError(
       await post(`${A}/forgot-password`, { email: e, captchaToken: 'no' }),
       403,
