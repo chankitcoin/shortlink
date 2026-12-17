@@ -2,22 +2,24 @@
 
 Supertest tests for auth, links, redirect and security cases. Test IDs map to `docs/test-plan.md`.
 
-The suites are written against the contract (ARCHITECTURE, openapi.yaml) before the code exists.
-They **skip on their own** until `src/app.module.ts` and `src/app.setup.ts` exist.
+The suites were written against the contract (ARCHITECTURE, openapi.yaml) and now run against the real app.
+Endpoints that are not built yet are skipped: redirect (`@Controller('r')`) and health (`@Controller('health')`)
+are detected in `src/`. Set `API_TEST_FEATURES=all` to run them anyway.
 
-## What the app must provide
+## What the app provides (seams the tests use)
 
-| Item                  | Contract                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `src/app.module.ts`   | `export class AppModule`; reads `MONGODB_URI`, `REDIS_URL` and secrets from `process.env` at module init            |
-| `src/app.setup.ts`    | `export function setupApp(app)`: global prefix, pipes, filters, cookie parser, `trust proxy`. `main.ts` uses it too |
-| `MailService`         | `src/mail/mail.service.ts`, method `send({to, subject, text, html?})`; mails contain a link with `?token=`          |
-| `CaptchaService`      | `src/auth/captcha.service.ts`, method `verify(token): Promise<boolean>`                                             |
-| `SafeBrowsingService` | `src/links/safe-browsing.service.ts`, method `check(url): Promise<'safe' \| 'unsafe'>`, throws when down            |
-| `DnsResolver`         | `src/links/dns-resolver.service.ts`, method `resolve(hostname): Promise<string[]>` (A + AAAA)                       |
-| Click worker          | Runs in the same process in tests (no separate worker needed for clicks to reach Mongo)                             |
+| Item                 | Where / contract                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| `AppModule.forRoot`  | `src/app.module.ts`; config from `loadConfig(env)` (`src/config/app-config.ts`)                    |
+| `configureApp`       | `src/app.setup.ts`: prefix `api/v1`, helmet, CORS, cookies, pipes, filter (shared with `main.ts`)  |
+| `MailService`        | `src/mail/mail.service.ts`, `send({to, subject, text, kind})`; mails contain a link with `?token=` |
+| `CaptchaVerifier`    | `src/captcha/captcha.ts`, `verify(token, ip): Promise<boolean>`                                    |
+| `SafeBrowsingClient` | `src/links/url-safety/safe-browsing.ts`, `check(url)` → `'safe' \| 'unsafe' \| 'unavailable'`      |
+| `DnsResolver`        | `src/links/url-safety/dns-resolver.ts`, `resolve(host): Promise<string[]>`                         |
+| `URL_BLOCKLIST`      | env of the app; tests set `bad.test`, `xn--bcher-kva.test` (`BLOCKLIST` in `harness.ts`)           |
+| Click worker         | must run in the same process in tests (redirect suite, later)                                      |
 
-If a name differs, change `SEAMS` in `harness.ts` only.
+If a name changes, change `SEAMS` in `harness.ts` only.
 
 ## Safety
 

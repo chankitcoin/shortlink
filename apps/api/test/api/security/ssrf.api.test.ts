@@ -75,25 +75,20 @@ describeApi('SSRF / open redirect', () => {
     expectError(await createLink(ctx, alice, { originalUrl }), 400, 'URL_PRIVATE_NETWORK');
   });
 
-  it('SEC-SSRF-06: userinfo tricks are judged by the real host', async () => {
-    expectError(
-      await createLink(ctx, alice, { originalUrl: 'https://short.macdev.online@127.0.0.1/' }),
-      400,
-      'URL_PRIVATE_NETWORK',
-    );
-    // real host is evil.example (public): allowed, but must not be treated as our own domain
-    const res = await createLink(ctx, alice, {
-      originalUrl: 'https://short.macdev.online@evil.example/',
-    });
-    expect([201, 400]).toContain(res.status);
-    if (res.status === 400) expect(res.body.error.code).not.toBe('URL_SELF_REFERENCE');
-  });
+  it.each([
+    'https://short.macdev.online@127.0.0.1/',
+    'https://short.macdev.online@evil.example/',
+    'https://user:pass@example.com/',
+    'https://evil.example\\@short.macdev.online/',
+  ])(
+    'SEC-SSRF-06: userinfo look-alike %s -> 400 URL_INVALID (user:pass URLs are refused)',
+    async (originalUrl) => {
+      expectError(await createLink(ctx, alice, { originalUrl }), 400, 'URL_INVALID');
+    },
+  );
 
   it('SEC-SSRF-07: blocklist cannot be dodged with case, trailing dot or punycode', async () => {
-    await ctx.db.collection('blockedDomains').insertMany([
-      { domain: 'bad.test', reason: 't', createdAt: new Date() },
-      { domain: 'xn--bcher-kva.test', reason: 't', createdAt: new Date() },
-    ]);
+    // bad.test and xn--bcher-kva.test are in the app's URL_BLOCKLIST (harness BLOCKLIST)
     for (const originalUrl of [
       'https://BAD.TEST/',
       'https://bad.test./',

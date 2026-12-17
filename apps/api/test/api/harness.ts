@@ -2,10 +2,10 @@
  * Harness for API tests (Supertest) written from the contract in docs/ARCHITECTURE.md §5, §9, §10
  * and docs/openapi.yaml, before the Auth/Links/Redirect code exists.
  *
- * The suites run only when the app entry points exist (see README.md "Seams"):
- *   src/app.module.ts  -> export class AppModule
- *   src/app.setup.ts   -> export function setupApp(app: INestApplication): void  (prefix, pipes, filters, cookies)
- * Until then every API suite is skipped with a notice, so CI stays green on main.
+ * The suites run when the app entry points exist (see README.md "Seams"):
+ *   src/app.module.ts  -> AppModule.forRoot(config?)
+ *   src/app.setup.ts   -> configureApp(app, config)  (prefix, pipes, filters, cookies, helmet, CORS)
+ * Endpoints that are not built yet (redirect, health) are detected from src/ and skipped.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +19,16 @@ import { Infra, InfraOptions, redisCmd, startInfra } from './infra';
 const SRC = path.resolve(__dirname, '../../src');
 const has = (rel: string) => fs.existsSync(path.join(SRC, `${rel}.ts`));
 
+function srcMatches(re: RegExp): boolean {
+  const walk = (dir: string): boolean =>
+    fs.readdirSync(dir, { withFileTypes: true }).some((e) => {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) return walk(p);
+      return e.name.endsWith('.ts') && re.test(fs.readFileSync(p, 'utf8'));
+    });
+  return fs.existsSync(SRC) && walk(SRC);
+}
+
 export const API_PREFIX = '/api/v1';
 /** Redirect route on the API (ARCHITECTURE §5 `GET /r/:code`). Override if the prefix decision changes. */
 export const REDIRECT_BASE = process.env.API_TEST_REDIRECT_BASE ?? `${API_PREFIX}/r`;
@@ -31,16 +41,28 @@ export const CAPTCHA_BAD = 'test-captcha-fail';
 export const PASSWORD = 'correct-horse-9';
 
 export const appReady = has('app.module') && has('app.setup');
+
+/**
+ * Endpoints that come later (Phum: redirect + health). Found by their controller in src/;
+ * API_TEST_FEATURES=all forces them on (to see the failures of a half-built feature).
+ */
+const forceAll = process.env.API_TEST_FEATURES === 'all';
+export const FEATURES = {
+  redirect: forceAll || srcMatches(/@Controller\(\s*['"`]r['"`]\s*\)/),
+  health: forceAll || srcMatches(/@Controller\(\s*['"`]health['"`]\s*\)/),
+};
+/** `it` when the feature exists, else `it.skip`. */
+export const itIf = (on: boolean) => (on ? it : it.skip);
 let warned = false;
 /** `describe` when the app exists, otherwise `describe.skip` (with one notice). */
-export function describeApi(name: string, fn: () => void): void {
+export function describeApi(name: string, fn: () => void, enabled = true): void {
   if (!appReady && !warned) {
     warned = true;
     console.warn(
       '[api tests] skipped: src/app.module.ts or src/app.setup.ts not found yet (see test/api/README.md)',
     );
   }
-  (appReady ? describe : describe.skip)(name, fn);
+  (appReady && enabled ? describe : describe.skip)(name, fn);
 }
 
 /* ----------------------------- fakes for external services ----------------------------- */
@@ -49,6 +71,8 @@ export interface SentMail {
   to: string;
   subject: string;
   text: string;
+  /** 'verify-email' | 'password-reset' | 'duplicate-signup' (MailMessage.kind) */
+  kind?: string;
   html?: string;
 }
 
@@ -63,7 +87,9 @@ export class FakeMail {
   }
   /** The `token` query parameter of the newest mail to `email` (optionally matching a subject/body regex). */
   lastToken(email: string, match?: RegExp): string {
-    const mails = this.to(email).filter((m) => !match || match.test(`${m.subject}\n${m.text}`));
+    const mails = this.to(email).filter(
+      (m) => !match || match.test(`${m.kind ?? ''}\n${m.subject}\n${m.text}`),
+    );
     const last = mails[mails.length - 1];
     if (!last) throw new Error(`no mail to ${email}${match ? ` matching ${match}` : ''}`);
     const found = /[?&]token=([A-Za-z0-9._~-]+)/.exec(`${last.text}\n${last.html ?? ''}`);
@@ -85,8 +111,9 @@ export class FakeCaptcha {
 export class FakeSafeBrowsing {
   unsafeHosts = new Set(['malware.test']);
   down = false;
-  async check(url: string): Promise<'safe' | 'unsafe'> {
-    if (this.down) throw new Error('safe browsing unavailable');
+  /** `down` = Google did not answer: the real client returns 'unavailable' (never throws). */
+  async check(url: string): Promise<'safe' | 'unsafe' | 'unavailable'> {
+    if (this.down) return 'unavailable';
     const host = new URL(url).hostname;
     return [...this.unsafeHosts].some((h) => host === h || host.endsWith(`.${h}`))
       ? 'unsafe'
@@ -114,10 +141,13 @@ export class FakeDns {
  */
 export const SEAMS = {
   mail: { file: 'mail/mail.service', exportName: 'MailService' },
-  captcha: { file: 'auth/captcha.service', exportName: 'CaptchaService' },
-  safeBrowsing: { file: 'links/safe-browsing.service', exportName: 'SafeBrowsingService' },
-  dns: { file: 'links/dns-resolver.service', exportName: 'DnsResolver' },
+  captcha: { file: 'captcha/captcha', exportName: 'CaptchaVerifier' },
+  safeBrowsing: { file: 'links/url-safety/safe-browsing', exportName: 'SafeBrowsingClient' },
+  dns: { file: 'links/url-safety/dns-resolver', exportName: 'DnsResolver' },
 } as const;
+
+/** Domains in the app's URL_BLOCKLIST during tests (API-LNK-10, SEC-SSRF-07). */
+export const BLOCKLIST = ['bad.test', 'xn--bcher-kva.test'];
 
 function loadExport(file: string, exportName: string): unknown {
   if (!has(file)) throw new Error(`seam missing: src/${file}.ts (export ${exportName})`);
@@ -148,7 +178,8 @@ export interface ApiContext {
 
 export async function startApi(opts: InfraOptions = {}): Promise<ApiContext> {
   const infra = await startInfra(opts);
-  Object.assign(process.env, {
+  // Fake values only (never real secrets). The app also reads MONGODB_URI/REDIS_URL from env.
+  const env = {
     NODE_ENV: 'test',
     MONGODB_URI: infra.mongoUri,
     REDIS_URL: infra.redisUrl,
@@ -156,10 +187,12 @@ export async function startApi(opts: InfraOptions = {}): Promise<ApiContext> {
     REFRESH_TOKEN_SECRET: 'test-refresh-secret-0123456789abcdef',
     IP_HASH_SECRET: 'test-ip-hash-secret-0123456789abcdef',
     TURNSTILE_SECRET: '1x0000000000000000000000000000000AA',
-    SAFE_BROWSING_API_KEY: 'test',
+    MAIL_PROVIDER: 'memory',
+    URL_BLOCKLIST: BLOCKLIST.join(','),
     APP_URL,
-    API_URL: `${APP_URL}${API_PREFIX}`,
-  });
+    API_URL: APP_URL,
+  };
+  Object.assign(process.env, env);
 
   const mail = new FakeMail();
   const captcha = new FakeCaptcha();
@@ -167,13 +200,19 @@ export async function startApi(opts: InfraOptions = {}): Promise<ApiContext> {
   const dns = new FakeDns();
 
   /* eslint-disable @typescript-eslint/no-require-imports -- the app may not exist yet, so load it lazily */
-  const { AppModule } = require(path.join(SRC, 'app.module')) as { AppModule: unknown };
-  const { setupApp } = require(path.join(SRC, 'app.setup')) as {
-    setupApp: (app: INestApplication) => void | Promise<void>;
+  const { AppModule } = require(path.join(SRC, 'app.module')) as {
+    AppModule: { forRoot(config?: unknown): unknown };
+  };
+  const { configureApp } = require(path.join(SRC, 'app.setup')) as {
+    configureApp: (app: INestApplication, config: unknown) => void;
+  };
+  const { loadConfig } = require(path.join(SRC, 'config/app-config')) as {
+    loadConfig: (e: NodeJS.ProcessEnv) => unknown;
   };
   /* eslint-enable @typescript-eslint/no-require-imports */
 
-  const builder = Test.createTestingModule({ imports: [AppModule as never] })
+  const config = loadConfig({ ...process.env, ...env });
+  const builder = Test.createTestingModule({ imports: [AppModule.forRoot(config) as never] })
     .overrideProvider(loadExport(SEAMS.mail.file, SEAMS.mail.exportName))
     .useValue(mail)
     .overrideProvider(loadExport(SEAMS.captcha.file, SEAMS.captcha.exportName))
@@ -183,8 +222,8 @@ export async function startApi(opts: InfraOptions = {}): Promise<ApiContext> {
     .overrideProvider(loadExport(SEAMS.dns.file, SEAMS.dns.exportName))
     .useValue(dns);
   const moduleRef = await builder.compile();
-  const app = moduleRef.createNestApplication();
-  await setupApp(app);
+  const app = moduleRef.createNestApplication({ bodyParser: false, logger: ['error'] });
+  configureApp(app, config);
   await app.init();
 
   const db = await mongoose.createConnection(infra.mongoUri).asPromise();
@@ -206,7 +245,9 @@ export async function startApi(opts: InfraOptions = {}): Promise<ApiContext> {
     flushRedis,
     async reset() {
       const cols = await db.db!.collections();
-      await Promise.all(cols.map((c) => c.deleteMany({})));
+      await Promise.all(
+        cols.filter((c) => !c.collectionName.startsWith('system.')).map((c) => c.deleteMany({})),
+      );
       await flushRedis().catch(() => undefined);
       mail.outbox = [];
       captcha.calls = [];
@@ -304,7 +345,7 @@ export async function createUser(
   const reg = await register(ctx, { email, password });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
   if (opts.verified !== false) {
-    const token = ctx.mail.lastToken(email);
+    const token = ctx.mail.lastToken(email, /^verify-email/);
     const v = await ctx.http.post(api('/auth/verify-email')).send({ token });
     if (v.status !== 204) throw new Error(`verify failed: ${v.status} ${v.text}`);
   }

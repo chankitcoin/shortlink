@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 
 const { ObjectId } = Types;
 import {
+  FEATURES,
   api,
   ApiContext,
   bearer,
@@ -37,7 +38,7 @@ describeApi('Account deletion', () => {
     const a2 = await mustCreateLink(ctx, alice);
     await ctx.http.delete(api(`/links/${a2.id}`)).set(bearer(alice.accessToken)); // soft-deleted too
     const b1 = await mustCreateLink(ctx, bob, { alias: 'bob-promo' });
-    expect((await redirect(ctx, a1.code)).status).toBe(302); // warm the cache
+    if (FEATURES.redirect) expect((await redirect(ctx, a1.code)).status).toBe(302); // warm the cache
     const aliceId = new ObjectId(alice.id);
     await ctx.db.collection('clicks').insertOne({
       timestamp: new Date(),
@@ -74,7 +75,7 @@ describeApi('Account deletion', () => {
     }
 
     // redirect of a deleted account's code is 404 right away (cache dropped)
-    expect((await redirect(ctx, a1.code)).status).toBe(404);
+    if (FEATURES.redirect) expect((await redirect(ctx, a1.code)).status).toBe(404);
     // nobody can take the old codes
     expectError(
       await createLink(ctx, bob, { originalUrl: 'https://x.example', alias: 'alice-promo' }),
@@ -90,7 +91,7 @@ describeApi('Account deletion', () => {
 
     // Bob is untouched
     expect(await count('users', { _id: new ObjectId(bob.id) })).toBe(1);
-    expect((await redirect(ctx, b1.code)).status).toBe(302);
+    if (FEATURES.redirect) expect((await redirect(ctx, b1.code)).status).toBe(302);
     expect((await ctx.http.get(api(`/links/${b1.id}`)).set(bearer(bob.accessToken))).status).toBe(
       200,
     );

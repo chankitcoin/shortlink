@@ -7,6 +7,7 @@ import { Types } from 'mongoose';
 
 const { ObjectId } = Types;
 import {
+  FEATURES,
   api,
   ApiContext,
   bearer,
@@ -96,7 +97,8 @@ describeApi('IDOR: user A cannot touch user B data', () => {
       const after = await ctx.db.collection('links').findOne({ _id: new ObjectId(bobLink.id) });
       expect(after).toEqual(before);
       // the redirect cache of Bob's link still points to Bob's target
-      expect((await redirect(ctx, bobLink.code)).headers.location).toBe('https://bob.example/');
+      if (FEATURES.redirect)
+        expect((await redirect(ctx, bobLink.code)).headers.location).toBe('https://bob.example/');
       // positive control: the owner can use the same route
       expect((await call(c, bob, bobLink.id)).status).toBe(c.ownerStatus);
     });
