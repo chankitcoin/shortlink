@@ -11,6 +11,9 @@ test('alias rules', () => {
   assert.equal(isValidAlias('a'.repeat(33)), false);
   assert.equal(isValidAlias('ADMIN'), false);
   assert.equal(isReservedAlias('Login'), true);
+  assert.equal(isValidAlias('404'), false); // Next error page
+  assert.equal(isValidAlias('500'), false);
+  assert.equal(isValidAlias('4040'), true);
   assert.equal(RANDOM_CODE_REGEX.test('a1b2c3d'), true);
   assert.equal(RANDOM_CODE_REGEX.test('A1b2c3d'), false);
 });

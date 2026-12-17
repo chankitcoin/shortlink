@@ -172,14 +172,23 @@ describe('create (API-LNK)', () => {
     expect(res.body.error.code).toBe('ALIAS_TAKEN');
   });
 
-  it.each(['app', 'API', 'Admin', 'login', 'register', 'dashboard', 'settings', 'health', 'links'])(
-    'LNK-07: reserved alias %s is 400 ALIAS_RESERVED',
-    async (alias) => {
-      const res = await create(a, { originalUrl: 'https://example.com/', alias });
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('ALIAS_RESERVED');
-    },
-  );
+  it.each([
+    'app',
+    'API',
+    'Admin',
+    'login',
+    'register',
+    'dashboard',
+    'settings',
+    'health',
+    'links',
+    '404',
+    '500',
+  ])('LNK-07: reserved alias %s is 400 ALIAS_RESERVED', async (alias) => {
+    const res = await create(a, { originalUrl: 'https://example.com/', alias });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('ALIAS_RESERVED');
+  });
 
   it.each(['signin', 'Password', 'support', 'wallet', 'macdev'])(
     'LNK-09: forbidden alias %s is 400 ALIAS_RESERVED',
