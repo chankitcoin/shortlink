@@ -123,3 +123,74 @@ test.describe('links on mobile @mobile', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('keyboard and states', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/login?next=%2Fapp%2Flinks');
+    await login(page, DEMO);
+    await expect(page.getByRole('main').getByTestId('link-row')).toHaveCount(20);
+  });
+
+  test('create dialog: focus order, Thai error with icon, Esc returns focus', async ({ page }) => {
+    const create = page.getByRole('main').getByRole('button', { name: 'สร้างลิงก์ใหม่' });
+    await create.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'สร้างลิงก์ใหม่' });
+    const url = dialog.getByLabel('ลิงก์ปลายทาง');
+    await expect(url).toBeFocused();
+    const order: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      order.push(
+        await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement;
+          return el.getAttribute('aria-label') || el.id || el.textContent || '';
+        }),
+      );
+      await page.keyboard.press('Tab');
+    }
+    expect(order.slice(0, 3)).toEqual(['link-url', 'link-alias', 'link-title']);
+    expect(order[3]).toContain('ยกเลิก');
+    expect(order[4]).toContain('สร้างลิงก์');
+    expect(order[5]).toBe('ปิด');
+    // Focus is trapped: Tab from the last control wraps back into the dialog.
+    await expect(dialog.getByLabel('ลิงก์ปลายทาง')).toBeFocused();
+
+    await url.fill('https://phish.example.com/');
+    await page.keyboard.press('Enter');
+    await expect(url).toHaveAttribute('aria-invalid', 'true');
+    const describedBy = (await url.getAttribute('aria-describedby'))!.split(' ').pop()!;
+    const error = page.locator(`#${describedBy}`);
+    await expect(error).toHaveText('ลิงก์นี้ไม่ปลอดภัย จึงย่อไม่ได้');
+    await expect(error.locator('svg')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(create).toBeFocused();
+  });
+
+  test('delete dialog by keyboard: safe default, Esc cancels, Enter confirms', async ({ page }) => {
+    const del = page.getByRole('main').getByRole('button', { name: 'ลบ cv' });
+    await del.focus();
+    await page.keyboard.press('Enter');
+    const confirm = page.getByRole('alertdialog', { name: 'ลบลิงก์ cv?' });
+    await expect(confirm).toHaveAttribute('aria-describedby', /.+/);
+    await expect(confirm.getByRole('button', { name: 'ยกเลิก' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await expect(del).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(confirm.getByRole('button', { name: 'ลบลิงก์' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main').getByTestId('links-notice')).toContainText('ลบ cv แล้ว');
+    await expect(page.getByRole('main').getByLabel('ค้นหาลิงก์')).toBeFocused();
+  });
+
+  test('empty search result offers to clear filters', async ({ page }) => {
+    const main = page.getByRole('main');
+    await main.getByLabel('ค้นหาลิงก์').fill('no-such-link-xyz');
+    await expect(main.getByTestId('links-empty')).toContainText('ไม่พบลิงก์ที่ตรงกับการค้นหา');
+    await main.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
+    await expect(main.getByTestId('link-row')).toHaveCount(20);
+  });
+});

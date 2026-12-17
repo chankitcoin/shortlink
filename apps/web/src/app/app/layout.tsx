@@ -8,7 +8,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <RequireAuth>
       <SiteHeader variant="app" />
       <VerifyBanner />
-      <main id="main" className="mx-auto max-w-5xl px-4 pt-6 pb-24 sm:px-5 md:pb-10">
+      <main
+        id="main"
+        className="mx-auto max-w-5xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-5 md:pb-10"
+      >
         {children}
       </main>
       <BottomNav />
