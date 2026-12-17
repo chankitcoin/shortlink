@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { securityHeaders } from './src/lib/security-headers';
 
 /** API_URL (server only), e.g. http://localhost:4000 — proxies /api/v1/* to NestJS in dev/prod. */
 const apiUrl = process.env.API_URL;
@@ -15,6 +16,14 @@ const nextConfig: NextConfig = {
     // MSW's browser worker has no Node build; the mock only ever starts in the browser.
     if (isServer) config.resolve.alias = { ...config.resolve.alias, 'msw/browser': false };
     return config;
+  },
+  async headers() {
+    const headers = securityHeaders({
+      isProduction: process.env.NODE_ENV === 'production',
+      apiBase: process.env.NEXT_PUBLIC_API_BASE,
+    });
+    // /api/v1/* is proxied to NestJS, which sends its own stricter API headers.
+    return [{ source: '/((?!api/).*)', headers }];
   },
   async rewrites() {
     return apiUrl ? [{ source: '/api/v1/:path*', destination: `${apiUrl}/api/v1/:path*` }] : [];

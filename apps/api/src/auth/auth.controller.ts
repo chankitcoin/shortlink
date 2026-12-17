@@ -4,7 +4,6 @@ import { ClientIp } from '../common/request-context';
 import { AuthRateLimitGuard } from '../rate-limit/auth-rate-limit.guard';
 import { REFRESH_TOKEN_TTL_SECONDS } from '../database/constants';
 import { AuthService, UserView } from './auth.service';
-import { SameOriginGuard } from './guards';
 import { EmailCaptchaDto, LoginDto, RegisterDto, ResetPasswordDto, TokenDto } from './dto/auth.dto';
 
 export const REFRESH_COOKIE = 'refresh_token';
@@ -59,7 +58,6 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(200)
-  @UseGuards(SameOriginGuard)
   async refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -76,7 +74,6 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(204)
-  @UseGuards(SameOriginGuard)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.logout(readRefreshCookie(req));
     res.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
