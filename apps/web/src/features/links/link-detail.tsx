@@ -14,7 +14,8 @@ import { browserLabel, countryLabel, deviceLabel, referrerLabel } from '@/featur
 import { RangeSelect, useRange } from '@/features/stats/range-select';
 import { ApiError } from '@/lib/api/client';
 import { linksApi, type Link } from '@/lib/api/links';
-import { statsApi, type LinkStats } from '@/lib/api/stats';
+import type { LinkStats } from '@shortlink/shared';
+import { statsApi } from '@/lib/api/stats';
 import { formatDateTime, lastDays, numberTh } from '@/lib/dates';
 import { useAsync } from '@/lib/use-async';
 import { CopyButton } from './copy-button';
