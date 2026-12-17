@@ -64,9 +64,9 @@ export function Dashboard() {
                   label: (
                     <NextLink
                       href={`/app/links/${l.id}`}
-                      className="text-accent-text hover:underline"
+                      className="inline-flex min-h-11 max-w-full min-w-11 items-center text-accent-text hover:underline"
                     >
-                      {l.title || l.code}
+                      <span className="truncate">{l.title || l.code}</span>
                     </NextLink>
                   ),
                 }))}

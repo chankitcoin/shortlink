@@ -422,7 +422,7 @@ function LinksTable({ items, onQr, onEdit, onDelete }: { items: Link[] } & RowAc
               <td className="px-4 py-2">
                 <NextLink
                   href={`/app/links/${link.id}`}
-                  className="inline-flex min-h-11 max-w-full items-center font-medium text-accent-text hover:underline"
+                  className="inline-flex min-h-11 max-w-full min-w-11 items-center font-medium text-accent-text hover:underline"
                 >
                   <span className="truncate">{link.code}</span>
                 </NextLink>
@@ -508,7 +508,7 @@ function LinkCard({ link, onQr, onEdit, onDelete, onToggle }: { link: Link } & R
         <div className="min-w-0 space-y-1">
           <NextLink
             href={`/app/links/${link.id}`}
-            className="inline-flex min-h-11 max-w-full items-center text-lg font-semibold text-accent-text hover:underline"
+            className="inline-flex min-h-11 max-w-full min-w-11 items-center text-lg font-semibold text-accent-text hover:underline"
           >
             <span className="truncate">{link.code}</span>
           </NextLink>

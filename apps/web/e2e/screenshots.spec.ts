@@ -81,6 +81,10 @@ test.describe('screenshots @screenshots', () => {
           .nth(-3)
           .hover();
         await page.screenshot({ path: `${dir}/${theme}-${device}-10-chart-tooltip.png` });
+
+        await page.goto('/app/settings');
+        await expect(page.getByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeVisible();
+        await shot('11-settings');
         await context.close();
       });
     }
