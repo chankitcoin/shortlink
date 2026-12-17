@@ -1,24 +1,29 @@
-# Shortlink: Test Plan (ฉบับร่าง v0.1)
+# Shortlink: Test Plan (ฉบับร่าง v0.3)
 
-ผู้จัดทำ: แพร (QA) | วันที่: 2026-12-17 | อ้างอิง: PLAN.md v3, ARCHITECTURE.md v1
-สถานะ: ร่าง รอไผ่รีวิว ยังไม่มี test code (เริ่มเขียนเมื่อโค้ดขึ้นในระยะ 2)
+ผู้จัดทำ: แพร (QA) | วันที่: 2026-12-17 | อ้างอิง: PLAN.md v3, ARCHITECTURE.md v1.2 (§9, §10)
+สถานะ: ใช้งาน ระยะ 2 เริ่มแล้ว มี API test ใน branch `test/phase2` (ดู §10)
+เปลี่ยนจาก v0.2: ปรับตาม ARCHITECTURE §10 (`POST /me/delete`, `retiredCodes`, 423 `ACCOUNT_LOCKED`, stats เป็นอาร์เรย์ `[{key,count}]`, `sort`, `/health` ok|degraded, cookie `refresh_token`, คำสงวน/ต้องห้ามเพิ่ม) และเพิ่ม §10 test code
+เปลี่ยนจาก v0.1: ปรับตามข้อตกลง ARCHITECTURE §9 (อีเมลซ้ำ, ยังไม่ยืนยันอีเมล, code/alias base36 ไม่แยกตัวพิมพ์, สถานะ redirect, error codes, limit, series เติม 0, Redis ล่ม, สภาพแวดล้อมทดสอบ)
 
 ---
 
 ## 0) ขอบเขตและข้อตกลง
 
-| หัวข้อ               | รายละเอียด                                                                                                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ในขอบเขต (MVP)     | Auth + ยืนยันอีเมล + CAPTCHA, Links CRUD + alias, Redirect + cache + คิวคลิก, Stats/Dashboard, QR, Rate limit, ตรวจ URL (Safe Browsing/blocklist/IP ภายใน), ลบบัญชี, UI ธีม A Light/Dark, Responsive |
-| นอกขอบเขต (ตอนนี้)   | Nice-to-have ทั้งหมด (OAuth, API key, Admin, Custom domain ฯลฯ) จะเพิ่ม test เมื่อเข้าสู่งาน                                                                                                          |
-| สภาพแวดล้อม         | **ห้ามใช้ MongoDB ของระบบ OpenBot บนเครื่องนี้** ทุกชั้นใช้ `mongodb-memory-server` (สุ่มพอร์ต, DB ชั่วคราว) หรือ Mongo container/Atlas staging ของโปรเจกต์เท่านั้น                                              |
-| ไม่ทดสอบกับ          | Production และข้อมูลจริง เว้นแต่ผู้ใช้อนุมัติ (smoke test หลัง deploy ต้องขออนุมัติก่อน)                                                                                                                      |
-| บริการภายนอกใน test | Turnstile ใช้ test keys (ผ่านเสมอ/ไม่ผ่านเสมอ), Safe Browsing ใช้ mock, Mail ใช้ `MailService` แบบเก็บในหน่วยความจำให้ test อ่าน token ได้, Redis ใช้ instance ของ test (หรือ `ioredis-mock` เฉพาะ unit)  |
-| เขตเวลา            | Asia/Bangkok, รูปแบบ 24 ชม. ทุก test ที่เกี่ยวกับวันต้องตั้งเวลาแบบคงที่ (fake timers)                                                                                                                    |
+| หัวข้อ               | รายละเอียด                                                                                                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ในขอบเขต (MVP)     | Auth + ยืนยันอีเมล + CAPTCHA, Links CRUD + alias, Redirect + cache + คิวคลิก, Stats/Dashboard, QR, Rate limit, ตรวจ URL (Safe Browsing/blocklist/IP ภายใน), ลบบัญชี, UI ธีม A Light/Dark, Responsive                                                                        |
+| นอกขอบเขต (ตอนนี้)   | Nice-to-have ทั้งหมด (OAuth, API key, Admin, Custom domain ฯลฯ) จะเพิ่ม test เมื่อเข้าสู่งาน                                                                                                                                                                                 |
+| สภาพแวดล้อม         | **ห้ามใช้ MongoDB ของระบบ OpenBot บนเครื่องนี้** \| local/dev/E2E: `mongodb-memory-server` + `redis-memory-server` ผ่าน `npm run dev:stack` (เจ็ททำ) \| CI: service containers mongo + redis ของ GitHub Actions (integration, E2E, k6 smoke) \| k6 เต็มรูปแบบ: staging ระยะ 4 |
+| ไม่ทดสอบกับ          | Production และข้อมูลจริง เว้นแต่ผู้ใช้อนุมัติ (smoke test หลัง deploy ต้องขออนุมัติก่อน)                                                                                                                                                                                             |
+| บริการภายนอกใน test | Turnstile ใช้ test keys (ผ่านเสมอ/ไม่ผ่านเสมอ), Safe Browsing ใช้ mock, Mail ใช้ `MailService` แบบเก็บในหน่วยความจำให้ test อ่าน token ได้, Redis ใช้ `redis-memory-server` (local) / service container (CI) หรือ `ioredis-mock` เฉพาะ unit                                      |
+| เขตเวลา            | Asia/Bangkok, รูปแบบ 24 ชม. ทุก test ที่เกี่ยวกับวันต้องตั้งเวลาแบบคงที่ (fake timers)                                                                                                                                                                                           |
 
 ### กันพลาดใช้ DB ผิดตัว (ตรวจทุก test run)
 
-- Global setup ของ Jest ตรวจว่า `MONGODB_URI` ชี้ไป `127.0.0.1:<พอร์ตสุ่มของ memory server>` เท่านั้น ถ้าเป็นพอร์ต 27017 หรือ host อื่นให้ **หยุดทันที**
+- Global setup ของ Jest/Playwright ตรวจ `MONGODB_URI` ก่อนเชื่อมต่อ:
+  - local (ไม่มี `CI=true`): ต้องเป็น URI ที่ memory server สร้างให้ในรอบนั้น (พอร์ตสุ่ม) เท่านั้น ถ้าเป็นพอร์ต 27017 บนเครื่องนี้, host อื่น หรือ URI ที่ตั้งมาจาก env ภายนอก ให้ **หยุดทันที**
+  - CI (`CI=true` + `GITHUB_ACTIONS=true`): อนุญาตเฉพาะ service container ของ workflow
+  - ชื่อ DB ต้องขึ้นต้น `shortlink_test_` ทุกกรณี
 - E2E/load ต้องมี env `TEST_TARGET` เป็น `local` หรือ `staging` เท่านั้น สคริปต์ปฏิเสธ `short.macdev.online`
 
 ---
@@ -35,14 +40,14 @@
           ▼ มาก เร็ว ถูก
 ```
 
-| ชั้น          | เครื่องมือ                                                                       | ทดสอบอะไร                                                                                                                                                                                                                                                                            | ใครเขียน                | รันเมื่อ                                                          | เป้า                                                                             |
-| ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Unit        | Jest                                                                          | ตรวจ URL (scheme, ความยาว, IP private), สุ่ม code base62 7 ตัว, กฎ alias + คำสงวน, hash IP (HMAC), rotation/reuse logic, คำนวณช่วงวัน Asia/Bangkok, mapping error code                                                                                                                    | dev เจ้าของงาน (แพรรีวิว) | ทุก commit / CI                                                 | coverage ≥ 80% ของ `apps/api/src` (line), 100% ของ validator URL และ auth guard |
-| Integration | Jest + mongodb-memory-server (binary ≥ 7.0 เพื่อรองรับ time series) + Redis test | `OwnedRepository` ใส่ userId เสมอ, unique index (email, code), TTL index มีจริง (ตรวจ `listIndexes`, ไม่รอ TTL monitor), time series collection สร้างถูก, aggregation รายวัน/ประเทศ/อุปกรณ์, nightly job → `linkDailyStats`, worker `insertMany` + `$inc clickCount`, ลบบัญชีลบครบทุก collection | บอส/ภูมิ + แพร           | ทุก PR / CI                                                     | ผ่าน 100%                                                                        |
-| API         | Supertest บน Nest app จริง + memory-server                                     | ทุก endpoint ใน §2: status, body, รูปแบบ error `{error:{code,message}}`, auth, validation, IDOR, rate limit, cookie flags                                                                                                                                                              | แพร (หลัก)              | ทุก PR / CI                                                     | ผ่าน 100%, ทุก endpoint มีอย่างน้อย 1 happy + 1 error + 1 IDOR (ถ้ามี `:id`)           |
-| E2E         | Playwright (Chromium, WebKit, Firefox; viewport 375×667, 768×1024, 1440×900)  | flow ผู้ใช้จริงบน FE+API local/staging, ธีม Light/Dark, a11y ด้วย `@axe-core/playwright`, visual snapshot                                                                                                                                                                                  | แพร                    | ทุก PR ที่แตะ `apps/web` (Chromium), nightly (ครบทุก browser)      | flow หลักผ่าน 100%, axe ไม่มี serious/critical                                      |
-| Load        | k6                                                                            | redirect `/r/:code` และ `/{code}` (cache hit / miss), คิวคลิกไม่ตกหล่น, rate limit redirect                                                                                                                                                                                              | แพร + ภูมิ               | ระยะ 2 ปลาย (เทียบทางเลือก middleware vs proxy), ระยะ 4, ก่อนปล่อย | ดู §5                                                                            |
-| Security    | Supertest + Playwright + เช็กลิสต์ §3 (+ OWASP ZAP baseline บน staging เมื่อพร้อม)  | IDOR, injection, SSRF, brute force ฯลฯ                                                                                                                                                                                                                                               | แพร (บอสแก้, ไผ่รีวิว)     | API test ทุก PR, ZAP ก่อนปล่อย                                    | ไม่มี High/Critical ค้าง                                                           |
+| ชั้น          | เครื่องมือ                                                                                                                  | ทดสอบอะไร                                                                                                                                                                                                                                                                                                                                 | ใครเขียน                | รันเมื่อ                                                                                | เป้า                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Unit        | Jest                                                                                                                     | ตรวจ URL (scheme, ความยาว, IP private), สุ่ม code base36 7 ตัว + สุ่มใหม่เมื่อชน ≤ 5 ครั้ง, กฎ alias (regex + แปลงตัวพิมพ์เล็ก) + คำสงวนจาก `reserved.ts`, hash IP (HMAC), rotation/reuse logic, คำนวณช่วงวัน Asia/Bangkok, mapping error code                                                                                                            | dev เจ้าของงาน (แพรรีวิว) | ทุก commit / CI                                                                       | coverage ≥ 80% ของ `apps/api/src` (line), 100% ของ validator URL และ auth guard |
+| Integration | Jest + mongodb-memory-server (binary ≥ 7.0 เพื่อรองรับ time series) + redis-memory-server (local) / service containers (CI) | `OwnedRepository` ใส่ userId เสมอ, unique index (email, code), TTL index มีจริง (ตรวจ `listIndexes`, ไม่รอ TTL monitor), time series collection สร้างถูก, aggregation รายวัน/ประเทศ/อุปกรณ์, nightly job → `linkDailyStats`, worker `insertMany` + `$inc clickCount`, ลบบัญชีลบครบทุก collection, soft delete (`deletedAt`) และ code เดิมไม่ถูกนำกลับมาใช้ | บอส/ภูมิ + แพร           | ทุก PR / CI                                                                           | ผ่าน 100%                                                                        |
+| API         | Supertest บน Nest app จริง + memory-server                                                                                | ทุก endpoint ใน §2: status, body, รูปแบบ error `{error:{code,message}}` และ code ต้องอยู่ใน `packages/shared/src/errors.ts`, auth, validation, IDOR, rate limit, cookie flags                                                                                                                                                                  | แพร (หลัก)              | ทุก PR / CI                                                                           | ผ่าน 100%, ทุก endpoint มีอย่างน้อย 1 happy + 1 error + 1 IDOR (ถ้ามี `:id`)           |
+| E2E         | Playwright (Chromium, WebKit, Firefox; viewport 375×667, 768×1024, 1440×900)                                             | flow ผู้ใช้จริงบน FE+API local/staging, ธีม Light/Dark, a11y ด้วย `@axe-core/playwright`, visual snapshot                                                                                                                                                                                                                                       | แพร                    | ทุก PR ที่แตะ `apps/web` (Chromium), nightly (ครบทุก browser)                            | flow หลักผ่าน 100%, axe ไม่มี serious/critical                                      |
+| Load        | k6                                                                                                                       | redirect `/r/:code` และ `/{code}` (cache hit / miss), คิวคลิกไม่ตกหล่น, rate limit redirect                                                                                                                                                                                                                                                   | แพร + ภูมิ               | k6 smoke ใน CI (service containers) ตั้งแต่ระยะ 2, เต็มรูปแบบบน staging ระยะ 4 และก่อนปล่อย | ดู §5                                                                            |
+| Security    | Supertest + Playwright + เช็กลิสต์ §3 (+ OWASP ZAP baseline บน staging เมื่อพร้อม)                                             | IDOR, injection, SSRF, brute force ฯลฯ                                                                                                                                                                                                                                                                                                    | แพร (บอสแก้, ไผ่รีวิว)     | API test ทุก PR, ZAP ก่อนปล่อย                                                          | ไม่มี High/Critical ค้าง                                                           |
 
 ### ข้อมูลทดสอบ (fixtures)
 
@@ -60,119 +65,124 @@
 
 ### 2.1 POST /auth/register
 
-| ID         | กรณี                                                  | คาดหวัง                                                                               | P   |
-| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ | --- |
-| API-REG-01 | ข้อมูลถูกต้อง + captcha ผ่าน                              | 201 `{user}` ไม่มี `passwordHash`, `emailVerified=false`, MailService ได้อีเมลยืนยัน 1 ฉบับ | P1  |
-| API-REG-02 | รหัสผ่าน 9 ตัว / 10 ตัว (ขอบเขต)                         | 400 / 201                                                                            | P1  |
-| API-REG-03 | อีเมลรูปแบบผิด, ว่าง, ยาวเกิน                             | 400 VALIDATION                                                                       | P1  |
-| API-REG-04 | อีเมลซ้ำ (รวมตัวพิมพ์ใหญ่ `A@x` vs `a@x` และช่องว่างหน้า/หลัง) | ไม่สร้างบัญชีซ้ำ; รูปแบบคำตอบต้องตามที่ตกลง (ดู §7 ข้อ 1)                                       | P1  |
-| API-REG-05 | captchaToken ไม่มี / ไม่ผ่าน (test key ที่ fail)           | 400/403 CAPTCHA_FAILED, ไม่สร้าง user                                                  | P1  |
-| API-REG-06 | ฟิลด์เกิน เช่น `role:"admin"`, `emailVerified:true`      | 400 (forbidNonWhitelisted) และ user ไม่ได้ admin                                       | P1  |
-| API-REG-07 | `name` มี HTML/script                                 | เก็บเป็นข้อความ, แสดงผลถูก escape (ดู SEC-XSS)                                            | P2  |
-| API-REG-08 | รหัสผ่านถูกเก็บเป็น argon2id                              | ตรวจใน DB ขึ้นต้น `$argon2id$`                                                          | P1  |
+| ID         | กรณี                                                  | คาดหวัง                                                                                                                                                        | P   |
+| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| API-REG-01 | ข้อมูลถูกต้อง + captcha ผ่าน                              | 201 `{user}` ไม่มี `passwordHash`, `emailVerified=false`, MailService ได้อีเมลยืนยัน 1 ฉบับ                                                                          | P1  |
+| API-REG-02 | รหัสผ่าน 9 ตัว / 10 ตัว (ขอบเขต)                         | 400 / 201                                                                                                                                                     | P1  |
+| API-REG-03 | อีเมลรูปแบบผิด, ว่าง, ยาวเกิน                             | 400 VALIDATION_ERROR                                                                                                                                          | P1  |
+| API-REG-04 | อีเมลซ้ำ (รวมตัวพิมพ์ใหญ่ `A@x` vs `a@x` และช่องว่างหน้า/หลัง) | **201 body โครงสร้างเดียวกับกรณีปกติ** (ไม่มี id/ข้อมูลของบัญชีเดิม), ไม่สร้างบัญชีซ้ำ, ข้อมูลบัญชีเดิม (รหัสผ่าน/ชื่อ) ไม่เปลี่ยน, MailService ส่งอีเมลแจ้งเจ้าของบัญชีเดิม 1 ฉบับ (ไม่ใช่อีเมลยืนยัน) | P1  |
+| API-REG-05 | captchaToken ไม่มี / ไม่ผ่าน (test key ที่ fail)           | 400/403 `CAPTCHA_FAILED`, ไม่สร้าง user                                                                                                                         | P1  |
+| API-REG-06 | ฟิลด์เกิน เช่น `role:"admin"`, `emailVerified:true`      | 400 (forbidNonWhitelisted) และ user ไม่ได้ admin                                                                                                                | P1  |
+| API-REG-07 | `name` มี HTML/script                                 | เก็บเป็นข้อความ, แสดงผลถูก escape (ดู SEC-XSS)                                                                                                                     | P2  |
+| API-REG-08 | รหัสผ่านถูกเก็บเป็น argon2id                              | ตรวจใน DB ขึ้นต้น `$argon2id$`                                                                                                                                   | P1  |
 
 ### 2.2 POST /auth/verify-email, /auth/resend-verification
 
-| ID         | กรณี                                                 | คาดหวัง                                                                    | P   |
-| ---------- | --------------------------------------------------- | ------------------------------------------------------------------------- | --- |
-| API-VER-01 | token ถูกต้อง                                         | 204, `emailVerified=true`                                                 | P1  |
-| API-VER-02 | token ผิด / ใช้ซ้ำครั้งที่ 2 / หมดอายุ (>24 ชม., fake time) | 400 TOKEN_INVALID                                                         | P1  |
-| API-VER-03 | ใน DB เก็บเป็น hash ไม่ใช่ token ดิบ                     | ตรวจ collection                                                           | P1  |
-| API-VER-04 | resend: อีเมลมีจริง, ไม่มีจริง, ยืนยันแล้ว                   | 204 ทุกกรณี, body/headers เหมือนกัน, เวลาตอบต่างกันไม่เกิน ~100ms (ค่าเฉลี่ย 20 ครั้ง) | P1  |
-| API-VER-05 | resend: captcha ไม่ผ่าน                               | 400/403                                                                   | P2  |
-| API-VER-06 | resend รัว ๆ                                         | ติด rate limit auth 10/นาที/IP → 429                                        | P2  |
+| ID         | กรณี                                                                                    | คาดหวัง                                                                    | P   |
+| ---------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --- |
+| API-VER-01 | token ถูกต้อง                                                                            | 204, `emailVerified=true`                                                 | P1  |
+| API-VER-02 | token ผิด / ใช้ซ้ำครั้งที่ 2 → `TOKEN_INVALID`; หมดอายุ (>24 ชม., fake time) → `TOKEN_EXPIRED` | 400                                                                       | P1  |
+| API-VER-03 | ใน DB เก็บเป็น hash ไม่ใช่ token ดิบ                                                        | ตรวจ collection                                                           | P1  |
+| API-VER-04 | resend: อีเมลมีจริง, ไม่มีจริง, ยืนยันแล้ว                                                      | 204 ทุกกรณี, body/headers เหมือนกัน, เวลาตอบต่างกันไม่เกิน ~100ms (ค่าเฉลี่ย 20 ครั้ง) | P1  |
+| API-VER-05 | resend: captcha ไม่ผ่าน                                                                  | 400/403 `CAPTCHA_FAILED`                                                  | P2  |
+| API-VER-06 | resend รัว ๆ                                                                            | ติด rate limit auth 10/นาที/IP → 429 `RATE_LIMITED`                         | P2  |
 
 ### 2.3 POST /auth/login
 
-| ID         | กรณี                                         | คาดหวัง                                                                                                        | P   |
-| ---------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --- |
-| API-LOG-01 | ถูกต้อง                                       | 200 `{accessToken,user}`, cookie refresh `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`, Max-Age ≈ 30 วัน | P1  |
-| API-LOG-02 | รหัสผิด vs อีเมลไม่มี                            | 401 code+message เหมือนกันทุกตัวอักษร (กันเดาอีเมล)                                                                  | P1  |
-| API-LOG-03 | ผู้ใช้ยังไม่ยืนยันอีเมล                             | ล็อกอินได้แต่ POST /links ถูกปฏิเสธ (ตาม §4) หรือตามที่ตกลง (§7 ข้อ 2)                                                  | P1  |
-| API-LOG-04 | ผิด 5 ครั้งใน 15 นาที (email+IP เดียวกัน)         | ครั้งที่ 6 ถูกล็อก 429/423 แม้รหัสถูก; หลัง 15 นาที (fake time) ล็อกอินได้                                                  | P1  |
-| API-LOG-05 | access JWT หมดอายุหลัง 15 นาที                 | GET /me ด้วย token เก่า → 401                                                                                   | P1  |
-| API-LOG-06 | JWT ปลอม: alg=none, เซ็นด้วย key อื่น, แก้ `sub` | 401                                                                                                           | P1  |
+| ID         | กรณี                                         | คาดหวัง                                                                                                                | P   |
+| ---------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --- |
+| API-LOG-01 | ถูกต้อง                                       | 200 `{accessToken,user}`, cookie `refresh_token` `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`, Max-Age ≈ 30 วัน | P1  |
+| API-LOG-02 | รหัสผิด vs อีเมลไม่มี                            | 401 `INVALID_CREDENTIALS` code+message เหมือนกันทุกตัวอักษร (กันเดาอีเมล)                                                    | P1  |
+| API-LOG-03 | ผู้ใช้ยังไม่ยืนยันอีเมล                             | ล็อกอินได้ 200, `user.emailVerified=false`; POST /links → 403 `EMAIL_NOT_VERIFIED`; GET /links, GET /me ใช้ได้             | P1  |
+| API-LOG-04 | ผิด 5 ครั้งใน 15 นาที (email+IP เดียวกัน)         | ครั้งที่ 6 → **423** `ACCOUNT_LOCKED` แม้รหัสถูก; หลัง 15 นาที (fake time) ล็อกอินได้                                             | P1  |
+| API-LOG-05 | access JWT หมดอายุหลัง 15 นาที                 | GET /me ด้วย token เก่า → 401                                                                                           | P1  |
+| API-LOG-06 | JWT ปลอม: alg=none, เซ็นด้วย key อื่น, แก้ `sub` | 401                                                                                                                   | P1  |
 
 ### 2.4 POST /auth/refresh, /auth/logout
 
-| ID         | กรณี                                      | คาดหวัง                                                   | P   |
-| ---------- | ---------------------------------------- | -------------------------------------------------------- | --- |
-| API-REF-01 | cookie ถูกต้อง                             | 200 accessToken ใหม่ + cookie ใหม่ (ค่าไม่ซ้ำเดิม)             | P1  |
-| API-REF-02 | ไม่มี cookie / cookie มั่ว                   | 401                                                      | P1  |
-| API-REF-03 | ใช้ refresh token เดิมซ้ำหลังหมุนแล้ว          | 401 และ **revoke ทั้งชุด** (token ใหม่ที่ได้จาก REF-01 ก็ใช้ไม่ได้) | P1  |
-| API-REF-04 | refresh หลังหมดอายุ 30 วัน (fake time)      | 401                                                      | P2  |
-| API-REF-05 | logout                                   | 204, cookie ถูกล้าง, refresh token เดิมใช้ไม่ได้               | P1  |
-| API-REF-06 | refresh พร้อมกัน 2 request ด้วย cookie เดียว | ผลคงที่ตามที่ตกลง (ไม่ crash, ไม่ได้ 2 ชุดที่ใช้ได้ทั้งคู่)              | P2  |
+| ID         | กรณี                                      | คาดหวัง                                                                                                                         | P   |
+| ---------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | --- |
+| API-REF-01 | cookie ถูกต้อง                             | 200 accessToken ใหม่ + cookie ใหม่ (ค่าไม่ซ้ำเดิม)                                                                                   | P1  |
+| API-REF-02 | ไม่มี cookie / cookie มั่ว                   | 401                                                                                                                            | P1  |
+| API-REF-03 | ใช้ refresh token เดิมซ้ำหลังหมุนแล้ว          | 401 และ **revoke ทั้ง family** (`familyId` เดียวกัน; token ใหม่ที่ได้จาก REF-01 ก็ใช้ไม่ได้, ใน DB ไม่มี token ของ family ที่ `revokedAt` ว่าง) | P1  |
+| API-REF-04 | refresh หลังหมดอายุ 30 วัน (fake time)      | 401                                                                                                                            | P2  |
+| API-REF-05 | logout                                   | 204, cookie ถูกล้าง, refresh token เดิมใช้ไม่ได้                                                                                     | P1  |
+| API-REF-06 | refresh พร้อมกัน 2 request ด้วย cookie เดียว | ผลคงที่ตามที่ตกลง (ไม่ crash, ไม่ได้ 2 ชุดที่ใช้ได้ทั้งคู่)                                                                                    | P2  |
 
 ### 2.5 POST /auth/forgot-password, /auth/reset-password
 
-| ID        | กรณี                                        | คาดหวัง                                                            | P   |
-| --------- | ------------------------------------------ | ----------------------------------------------------------------- | --- |
-| API-PW-01 | อีเมลมี / ไม่มี                                | 204 ทั้งคู่ body+headers เหมือนกัน, เวลาตอบใกล้เคียง; ส่งเมลเฉพาะอีเมลที่มี    | P1  |
-| API-PW-02 | captcha ไม่ผ่าน                              | 400/403                                                           | P1  |
-| API-PW-03 | reset ด้วย token ถูก                         | 204, ล็อกอินด้วยรหัสใหม่ได้, รหัสเก่าไม่ได้, **refresh token ทั้งหมด revoke** | P1  |
-| API-PW-04 | token ใช้ซ้ำ / หมดอายุ (>1 ชม.) / ผิด          | 400                                                               | P1  |
-| API-PW-05 | newPassword < 10 ตัว                        | 400                                                               | P1  |
-| API-PW-06 | ขอ reset 2 ครั้ง ใช้ token อันแรก              | ตามที่ตกลง (แนะนำ: อันเก่าใช้ไม่ได้)                                     | P2  |
-| API-PW-07 | ลิงก์รีเซ็ตในอีเมลใช้ `APP_URL` ไม่ใช้ Host header | ส่ง `Host: evil.test` แล้วลิงก์ในเมลยังเป็นโดเมนเรา                     | P1  |
+| ID        | กรณี                                                                  | คาดหวัง                                                            | P   |
+| --------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- | --- |
+| API-PW-01 | อีเมลมี / ไม่มี                                                          | 204 ทั้งคู่ body+headers เหมือนกัน, เวลาตอบใกล้เคียง; ส่งเมลเฉพาะอีเมลที่มี    | P1  |
+| API-PW-02 | captcha ไม่ผ่าน                                                        | 400/403 `CAPTCHA_FAILED`                                          | P1  |
+| API-PW-03 | reset ด้วย token ถูก                                                   | 204, ล็อกอินด้วยรหัสใหม่ได้, รหัสเก่าไม่ได้, **refresh token ทั้งหมด revoke** | P1  |
+| API-PW-04 | token ใช้ซ้ำ / ผิด → `TOKEN_INVALID`; หมดอายุ (>1 ชม.) → `TOKEN_EXPIRED` | 400                                                               | P1  |
+| API-PW-05 | newPassword < 10 ตัว                                                  | 400 `VALIDATION_ERROR`                                            | P1  |
+| API-PW-06 | ขอ reset 2 ครั้ง ใช้ token อันแรก                                        | ตามที่ตกลง (แนะนำ: อันเก่าใช้ไม่ได้)                                     | P2  |
+| API-PW-07 | ลิงก์รีเซ็ตในอีเมลใช้ `APP_URL` ไม่ใช้ Host header                           | ส่ง `Host: evil.test` แล้วลิงก์ในเมลยังเป็นโดเมนเรา                     | P1  |
 
-### 2.6 GET /me, DELETE /me
+### 2.6 GET /me, POST /me/delete
 
-| ID        | กรณี                 | คาดหวัง                                                                                                                                                        | P   |
-| --------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| API-ME-01 | มี JWT               | 200 `{user}` ไม่มี passwordHash                                                                                                                                 | P1  |
-| API-ME-02 | ไม่มี JWT             | 401                                                                                                                                                           | P1  |
-| API-ME-03 | DELETE ด้วยรหัสถูก     | 204; users, refreshTokens, passwordResets, links, clicks, linkDailyStats ของ user หายหมด; cache Redis ของ code ถูกลบ; `/r/:code` เดิม → 404; ข้อมูล userB ไม่กระทบ | P1  |
-| API-ME-04 | DELETE รหัสผิด / ไม่ส่ง | 401/400 ไม่ลบอะไร                                                                                                                                              | P1  |
+| ID        | กรณี                                                       | คาดหวัง                                                                                                                                                                                                                                                                                                                                                 | P   |
+| --------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --- |
+| API-ME-01 | มี JWT                                                     | 200 `{user}` ไม่มี passwordHash                                                                                                                                                                                                                                                                                                                          | P1  |
+| API-ME-02 | ไม่มี JWT                                                   | 401                                                                                                                                                                                                                                                                                                                                                    | P1  |
+| API-ME-03 | `POST /me/delete` body `{password}` ถูก                    | 204; users, refreshTokens, passwordResets, emailVerifications, links (รวมที่ soft delete), clicks, linkDailyStats ของ user หายหมด; **code ทุกตัว (รวมที่ soft delete) อยู่ใน `retiredCodes` `{code, retiredAt}` ไม่มีข้อมูลส่วนตัว**; cache Redis ของ code ถูกลบ; `/r/:code` เดิม → 404 ทันที; access/refresh เดิม → 401; ล็อกอินไม่ได้; ข้อมูล userB ไม่กระทบ; สมัครอีเมลเดิมใหม่ได้ | P1  |
+| API-ME-04 | `POST /me/delete` รหัสผิด / ไม่ส่ง body                       | `INVALID_CREDENTIALS` (401 หรือ 403 รอสรุป ดู §7.2) / 400 `VALIDATION_ERROR`; ไม่ลบอะไร                                                                                                                                                                                                                                                                    | P1  |
+| API-ME-05 | `DELETE /me` (route เก่า)                                  | 404/405 ไม่ลบอะไร                                                                                                                                                                                                                                                                                                                                       | P2  |
+| API-ME-06 | สร้าง alias เท่ากับ code ใน `retiredCodes` (code สุ่มก็ต้องเลี่ยง) | 409 `ALIAS_TAKEN`                                                                                                                                                                                                                                                                                                                                      | P1  |
 
 ### 2.7 POST /links
 
-| ID                          | กรณี                                                                                                                          | คาดหวัง                                                                                          | P   |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --- |
-| API-LNK-01                  | URL https ปกติ                                                                                                                | 201 `{link}` ครบทุกฟิลด์ตาม contract, `code` 7 ตัว `[0-9A-Za-z]`, `shortUrl` = `${APP_URL}/${code}` | P1  |
-| API-LNK-02                  | user ยังไม่ยืนยันอีเมล                                                                                                            | 403 EMAIL_NOT_VERIFIED                                                                          | P1  |
-| API-LNK-03                  | scheme อื่น: `javascript:`, `data:`, `file:`, `ftp:`, `mailto:`, ไม่มี scheme                                                    | 400                                                                                             | P1  |
-| API-LNK-04                  | ยาว 2048 / 2049 ตัว                                                                                                           | 201 / 400                                                                                       | P1  |
-| API-LNK-05                  | alias ใหม่ถูกกฎ                                                                                                                | 201 code = alias                                                                                | P1  |
-| API-LNK-06                  | alias ซ้ำ (รวมซ้ำกับลิงก์ของคนอื่น)                                                                                                 | 409 ALIAS_TAKEN                                                                                 | P1  |
-| API-LNK-07                  | alias คำสงวน `app, api, login, register, dashboard, settings, admin, _next, static, r, health` + ตัวพิมพ์ต่างกัน (`API`, `Admin`) | 400                                                                                             | P1  |
-| API-LNK-08                  | alias มีอักขระแปลก `/`, `..`, `%2F`, ช่องว่าง, emoji, ภาษาไทย, ยาวเกิน                                                            | 400 (ตามกฎที่ตกลง §7 ข้อ 3)                                                                        | P1  |
-| API-LNK-09                  | alias คำต้องห้าม (คำหยาบ/ชื่อแบรนด์ตาม list)                                                                                      | 400                                                                                             | P2  |
-| API-LNK-10                  | โดเมนใน blocklist (รวม subdomain `x.bad.test`)                                                                               | 400/422 URL_BLOCKED                                                                             | P1  |
-| API-LNK-11                  | Safe Browsing mock ตอบ "อันตราย"                                                                                              | ปฏิเสธ                                                                                           | P1  |
-| API-LNK-12                  | Safe Browsing mock timeout/500                                                                                               | 201 แต่ `status=flagged`, มี job ตรวจซ้ำ                                                           | P1  |
-| API-LNK-13                  | ส่ง `userId`, `clickCount`, `status`, `code` มาเอง                                                                            | 400 (forbidNonWhitelisted)                                                                      | P1  |
-| API-LNK-14                  | rate limit 30/ชม./user และ 100/วัน/user                                                                                       | ครั้งที่ 31 → 429 + header `Retry-After`                                                            | P1  |
-| API-LNK-15                  | สร้างพร้อมกัน 50 request ไม่มี alias                                                                                              | code ไม่ซ้ำกันเลย (unique index + retry เมื่อชน)                                                     | P2  |
-| API-LNK-16                  | ชี้มาที่โดเมนตัวเอง (`short.macdev.online`, ตัวพิมพ์ใหญ่, มี port, มี `.` ท้าย)                                                          | 400                                                                                             | P1  |
-| (ดู SEC-SSRF สำหรับ IP ภายใน) |                                                                                                                              |                                                                                                 |     |
+| ID                                                  | กรณี                                                                                                                                                                                                                                          | คาดหวัง                                                                                                             | P   |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --- |
+| API-LNK-01                                          | URL https ปกติ                                                                                                                                                                                                                                | 201 `{link}` ครบทุกฟิลด์ตาม contract, `code` ตรง `^[a-z0-9]{7}$` (base36 ตัวพิมพ์เล็ก), `shortUrl` = `${APP_URL}/${code}` | P1  |
+| API-LNK-02                                          | user ยังไม่ยืนยันอีเมล                                                                                                                                                                                                                            | 403 `EMAIL_NOT_VERIFIED`, ไม่มีลิงก์ถูกสร้าง                                                                             | P1  |
+| API-LNK-03                                          | scheme อื่น: `javascript:`, `data:`, `file:`, `ftp:`, `mailto:`, ไม่มี scheme                                                                                                                                                                    | 400 `URL_INVALID`                                                                                                  | P1  |
+| API-LNK-04                                          | ยาว 2048 / 2049 ตัว                                                                                                                                                                                                                           | 201 / 400 `URL_INVALID`                                                                                            | P1  |
+| API-LNK-05                                          | alias ใหม่ถูกกฎ เช่น `my-link_1`; ส่ง `MyLink`                                                                                                                                                                                                   | 201 code = alias ตัวพิมพ์เล็ก (`mylink`)                                                                               | P1  |
+| API-LNK-06                                          | alias ซ้ำ (รวมของคนอื่น, ต่างตัวพิมพ์ `MYLINK` vs `mylink`, ซ้ำกับ code สุ่มที่มีอยู่, ซ้ำกับ code ที่ถูก soft delete แล้ว, ซ้ำกับ `retiredCodes`)                                                                                                                   | 409 `ALIAS_TAKEN`                                                                                                  | P1  |
+| API-LNK-07                                          | alias คำสงวนทุกคำใน `packages/shared/src/reserved.ts` (วนจากไฟล์จริง ไม่ hardcode; รวมคำที่เพิ่มใน §10.5 เช่น `auth`, `me`, `links`, `stats`, `docs`, `status`) + ตัวพิมพ์ต่างกัน (`API`, `Admin`)                                                         | 400 `ALIAS_RESERVED`                                                                                               | P1  |
+| API-LNK-08                                          | กฎ `^[a-z0-9_-]{3,32}$` หลังแปลงตัวพิมพ์เล็ก: ยาว 2/3/32/33 ตัว → 400/201/201/400; ขึ้นต้นหรือลงท้าย `-`/`_` (`-abc`, `abc_`) → 400; กลางคำได้ (`a-b_c`) → 201; อักขระแปลก `/`, `.`, `%2F`, ช่องว่าง, emoji, ภาษาไทย, `İ` (ตัวที่แปลงเล็กแล้วเปลี่ยนความยาว) → 400 | 400 `VALIDATION_ERROR`                                                                                             | P1  |
+| API-LNK-09                                          | alias คำต้องห้ามใน `reserved.ts` (คำหยาบ/ชื่อแบรนด์ รวม `macdev`, `www`, `mail`, `oauth`, `payment`, `wallet` ฯลฯ) ทุกตัวพิมพ์                                                                                                                        | 400 `ALIAS_RESERVED`                                                                                               | P2  |
+| API-LNK-10                                          | โดเมนใน blocklist (รวม subdomain `x.bad.test`)                                                                                                                                                                                               | 400 `URL_UNSAFE`                                                                                                   | P1  |
+| API-LNK-11                                          | Safe Browsing mock ตอบ "อันตราย"                                                                                                                                                                                                              | 400 `URL_UNSAFE`                                                                                                   | P1  |
+| API-LNK-12                                          | Safe Browsing mock timeout/500                                                                                                                                                                                                               | 201 แต่ `status=flagged`, มี job ตรวจซ้ำ                                                                              | P1  |
+| API-LNK-13                                          | ส่ง `userId`, `clickCount`, `status`, `code`, `deletedAt` มาเอง                                                                                                                                                                               | 400 `VALIDATION_ERROR` (forbidNonWhitelisted)                                                                      | P1  |
+| API-LNK-14                                          | rate limit 30/ชม./user และ 100/วัน/user                                                                                                                                                                                                       | ครั้งที่ 31 → 429 `RATE_LIMITED` + header `Retry-After`                                                                | P1  |
+| API-LNK-15                                          | สร้างพร้อมกัน 50 request ไม่มี alias                                                                                                                                                                                                              | code ไม่ซ้ำกันเลย (unique index + retry เมื่อชน)                                                                        | P2  |
+| API-LNK-15b                                         | mock ตัวสุ่มให้ชน 4 ครั้งแล้วครั้งที่ 5 ไม่ชน / ชนครบ 5 ครั้ง                                                                                                                                                                                              | 201 / error ตาม §7 (ไม่ใช่ 500 ดิบ, ไม่สร้างลิงก์)                                                                        | P2  |
+| API-LNK-16                                          | ชี้มาที่โดเมนตัวเอง (`short.macdev.online`, ตัวพิมพ์ใหญ่, มี port, มี `.` ท้าย)                                                                                                                                                                          | 400 `URL_SELF_REFERENCE`                                                                                           | P1  |
+| API-LNK-17                                          | Redis ล่ม (หยุด redis-memory-server ระหว่าง test)                                                                                                                                                                                               | 503 `SERVICE_UNAVAILABLE` ไม่สร้างลิงก์ (fail-closed)                                                                  | P1  |
+| (ดู SEC-SSRF สำหรับ IP ภายใน → `URL_PRIVATE_NETWORK`) |                                                                                                                                                                                                                                              |                                                                                                                    |     |
 
 ### 2.8 GET /links (รายการ)
 
-| ID         | กรณี                                            | คาดหวัง                                                                                   | P   |
-| ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------- | --- |
-| API-LST-01 | ค่าเริ่มต้น                                        | `{items,total,page}`, page=1, ≤20 รายการ, เรียง createdAt ใหม่ → เก่า, **เห็นเฉพาะของตัวเอง** | P1  |
-| API-LST-02 | limit=100 / 101 / 0 / -1 / `abc`               | 200 / 400 (หรือ clamp ตามที่ตกลง)                                                           | P1  |
-| API-LST-03 | page เกินจำนวนจริง                               | 200 items ว่าง, total ถูก                                                                  | P2  |
-| API-LST-04 | `q` ค้นหาตาม title/originalUrl                  | ได้เฉพาะที่ตรง และของตัวเอง (userB มีลิงก์ title เดียวกัน ต้องไม่ติดมา)                              | P1  |
-| API-LST-05 | `status=ok/flagged/blocked`, ค่าไม่ถูก            | กรองถูก / 400                                                                             | P2  |
-| API-LST-06 | `sort` ค่าที่ไม่อนุญาต เช่น `userId`, `passwordHash` | 400                                                                                      | P2  |
-| API-LST-07 | `q[$ne]=x`, `q[$regex]=.*`                     | 400 หรือถูกตีเป็นข้อความ (ดู SEC-NOSQL)                                                        | P1  |
+| ID         | กรณี                                                                                                                                               | คาดหวัง                                                                                                                          | P   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --- |
+| API-LST-01 | ค่าเริ่มต้น                                                                                                                                           | `{items,total,page}`, page=1, ≤20 รายการ, เรียง createdAt ใหม่ → เก่า, **เห็นเฉพาะของตัวเอง**, ไม่มีลิงก์ที่ถูก soft delete (total ไม่นับด้วย) | P1  |
+| API-LST-02 | limit=100 / 101 / 0 / -1 / `abc` / `1.5`                                                                                                          | 200 / 400 `VALIDATION_ERROR` ทุกค่าที่ไม่ถูก (ไม่ปัดค่าเงียบ ๆ)                                                                           | P1  |
+| API-LST-03 | page เกินจำนวนจริง                                                                                                                                  | 200 items ว่าง, total ถูก                                                                                                         | P2  |
+| API-LST-04 | `q` ค้นหาตาม title/originalUrl                                                                                                                     | ได้เฉพาะที่ตรง และของตัวเอง (userB มีลิงก์ title เดียวกัน ต้องไม่ติดมา)                                                                     | P1  |
+| API-LST-05 | `status=ok/flagged/blocked`, ค่าไม่ถูก                                                                                                               | กรองถูก / 400 `VALIDATION_ERROR`                                                                                                 | P2  |
+| API-LST-06 | `sort` = `createdAt`, `-createdAt`, `clickCount`, `-clickCount` → 200 เรียงถูก; ค่าอื่น เช่น `userId`, `passwordHash`, `title` → 400 `VALIDATION_ERROR` | ✓                                                                                                                               | P2  |
+| API-LST-07 | `q[$ne]=x`, `q[$regex]=.*`                                                                                                                        | 400 หรือถูกตีเป็นข้อความ (ดู SEC-NOSQL)                                                                                               | P1  |
 
 ### 2.9 GET / PATCH / DELETE /links/:id
 
-| ID        | กรณี                                               | คาดหวัง                                                                                         | P   |
-| --------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --- |
-| API-ID-01 | GET ของตัวเอง                                      | 200                                                                                            | P1  |
-| API-ID-02 | id ไม่ใช่ ObjectId (`abc`, `{"$ne":null}`)          | 400 หรือ 404 ไม่ใช่ 500                                                                           | P1  |
-| API-ID-03 | id ไม่มีอยู่                                          | 404                                                                                            | P1  |
-| API-ID-04 | PATCH originalUrl ใหม่                             | 200, ผ่านการตรวจ URL ใหม่ทั้งหมด (blocklist, SSRF), **cache Redis ถูกล้าง** → `/r/:code` พาไปที่ใหม่ทันที | P1  |
-| API-ID-05 | PATCH isActive=false                              | `/r/:code` → 410; true กลับ → 302                                                               | P1  |
-| API-ID-06 | PATCH ส่ง `code`, `userId`, `clickCount`, `status` | 400                                                                                            | P1  |
-| API-ID-07 | PATCH body ว่าง                                    | 400 หรือ 200 ไม่เปลี่ยน (ตามที่ตกลง)                                                                 | P3  |
-| API-ID-08 | DELETE                                            | 204, GET → 404, `/r/:code` → 404 ทันที (cache ถูกลบ)                                              | P1  |
-| API-ID-09 | DELETE ซ้ำ                                         | 404                                                                                            | P2  |
-| API-ID-10 | `updatedAt` เปลี่ยนหลัง PATCH                        | ✓                                                                                              | P3  |
+| ID         | กรณี                                                            | คาดหวัง                                                                                                  | P   |
+| ---------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --- |
+| API-ID-01  | GET ของตัวเอง                                                   | 200                                                                                                     | P1  |
+| API-ID-02  | id ไม่ใช่ ObjectId (`abc`, `{"$ne":null}`)                       | 400 `VALIDATION_ERROR` หรือ 404 `NOT_FOUND` ไม่ใช่ 500                                                     | P1  |
+| API-ID-03  | id ไม่มีอยู่ / ถูก soft delete แล้ว (GET, PATCH, QR, stats)          | 404 `NOT_FOUND`                                                                                         | P1  |
+| API-ID-04  | PATCH originalUrl ใหม่                                          | 200, ผ่านการตรวจ URL ใหม่ทั้งหมด (blocklist, SSRF), **cache Redis ถูกล้าง** → `/r/:code` พาไปที่ใหม่ทันที          | P1  |
+| API-ID-05  | PATCH isActive=false                                           | `/r/:code` → 410 ทันที (cache ถูกล้าง); true กลับ → 302                                                      | P1  |
+| API-ID-06  | PATCH ส่ง `code`, `userId`, `clickCount`, `status`, `deletedAt` | 400 `VALIDATION_ERROR`                                                                                  | P1  |
+| API-ID-07  | PATCH body ว่าง                                                 | 400 หรือ 200 ไม่เปลี่ยน (ตามที่ตกลง)                                                                          | P3  |
+| API-ID-08  | DELETE                                                         | 204, ใน DB มี `deletedAt` (soft delete), GET → 404, `/r/:code` → 404 ทันที (cache ถูกลบ), ไม่อยู่ในรายการ/ค้นหา | P1  |
+| API-ID-08b | สร้าง alias ด้วย code ที่ถูกลบไปแล้ว (ทั้งของตัวเองและของคนอื่น)          | 409 `ALIAS_TAKEN` (ห้ามนำ code กลับมาใช้); code สุ่มใหม่ก็ไม่ชน code ที่ถูกลบหรืออยู่ใน `retiredCodes`                | P1  |
+| API-ID-09  | DELETE ซ้ำ                                                      | 404                                                                                                     | P2  |
+| API-ID-10  | `updatedAt` เปลี่ยนหลัง PATCH                                     | ✓                                                                                                       | P3  |
 
 ### 2.10 GET /links/:id/qr
 
@@ -184,40 +194,41 @@
 
 ### 2.11 Stats: GET /stats/overview, GET /links/:id/stats
 
-| ID        | กรณี                                                      | คาดหวัง                                             | P   |
-| --------- | -------------------------------------------------------- | -------------------------------------------------- | --- |
-| API-ST-01 | ช่วง 7 วัน มี clicks factory                                | ยอดรวม/รายวันตรงกับข้อมูลที่ใส่, รูปแบบตรง contract        | P1  |
-| API-ST-02 | คลิกเวลา 23:59 และ 00:01 ตามเวลาไทย                       | อยู่คนละวันถูกต้อง (Asia/Bangkok ไม่ใช่ UTC)              | P1  |
-| API-ST-03 | ช่วง > 90 วัน                                              | อ่านจาก linkDailyStats, ยอดตรงกับผล nightly job      | P1  |
-| API-ST-04 | ช่วงคร่อม 90 วัน (บางส่วนดิบ บางส่วนสรุป)                       | ไม่นับซ้ำ ไม่ตกหล่น                                     | P1  |
-| API-ST-05 | from > to, รูปแบบวันผิด, ช่วงยาวผิดปกติ (10 ปี)                 | 400                                                | P2  |
-| API-ST-06 | วันที่ไม่มีคลิก                                                | series มีวันนั้นเป็น 0 หรือไม่มี (ตามที่ตกลง; FE ต้องวาดให้ถูก) | P2  |
-| API-ST-07 | overview รวมเฉพาะลิงก์ของตัวเอง; topLinks ไม่มีลิงก์ของคนอื่น     | ✓                                                  | P1  |
-| API-ST-08 | ไม่มี IP ดิบในผลลัพธ์ใด ๆ                                     | ✓                                                  | P1  |
-| API-ST-09 | cache Redis 1–5 นาที: คลิกใหม่ไม่โผล่ทันที แต่โผล่หลังหมดอายุ cache | ตรงตามที่ออกแบบ                                      | P3  |
+| ID        | กรณี                                                      | คาดหวัง                                                                                                                                                                                         | P   |
+| --------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| API-ST-01 | ช่วง 7 วัน มี clicks factory                                | ยอดรวม/รายวันตรงกับข้อมูลที่ใส่, รูปแบบตรง contract                                                                                                                                                    | P1  |
+| API-ST-02 | คลิกเวลา 23:59 และ 00:01 ตามเวลาไทย                       | อยู่คนละวันถูกต้อง (Asia/Bangkok ไม่ใช่ UTC)                                                                                                                                                          | P1  |
+| API-ST-03 | ช่วง > 90 วัน                                              | อ่านจาก linkDailyStats, ยอดตรงกับผล nightly job                                                                                                                                                  | P1  |
+| API-ST-04 | ช่วงคร่อม 90 วัน (บางส่วนดิบ บางส่วนสรุป)                       | ไม่นับซ้ำ ไม่ตกหล่น                                                                                                                                                                                 | P1  |
+| API-ST-05 | from > to, รูปแบบวันผิด, ช่วงยาวผิดปกติ (10 ปี)                 | 400 `VALIDATION_ERROR`                                                                                                                                                                         | P2  |
+| API-ST-06 | วันที่ไม่มีคลิก                                                | series มี **ทุกวัน** ในช่วง from–to (ตามเวลา Asia/Bangkok) วันที่ไม่มีคลิก = 0; จำนวนรายการ = จำนวนวันในช่วง; ไม่มีวันซ้ำ                                                                                      | P1  |
+| API-ST-07 | overview รวมเฉพาะลิงก์ของตัวเอง; topLinks ไม่มีลิงก์ของคนอื่น     | ✓                                                                                                                                                                                              | P1  |
+| API-ST-08 | ไม่มี IP ดิบในผลลัพธ์ใด ๆ                                     | ✓                                                                                                                                                                                              | P1  |
+| API-ST-10 | รูปแบบ breakdown                                          | `byCountry`, `byDevice`, `byBrowser`, `byReferrer` เป็นอาร์เรย์ `[{key, count}]` (ไม่ใช่ object) เรียง count มาก → น้อย; key ที่มีจุด เช่น `line.me` และ key แปลก (`$x`, `__proto__`) ไม่พัง ไม่ทำให้ DB error | P1  |
+| API-ST-09 | cache Redis 1–5 นาที: คลิกใหม่ไม่โผล่ทันที แต่โผล่หลังหมดอายุ cache | ตรงตามที่ออกแบบ                                                                                                                                                                                  | P3  |
 
 ### 2.12 GET /r/:code (redirect)
 
-| ID       | กรณี                                                                                            | คาดหวัง                                                                                                               | P   |
-| -------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --- |
-| API-R-01 | code มีอยู่ active ok                                                                             | 302, `Location` = originalUrl ตรงทุกตัวอักษร (รวม query/fragment/unicode), มี `Cache-Control` ที่ไม่ทำให้ browser cache ถาวร | P1  |
-| API-R-02 | ไม่มี code                                                                                       | 404 หน้าสวย ไม่มี stack                                                                                                 | P1  |
-| API-R-03 | isActive=false                                                                                 | 410                                                                                                                  | P1  |
-| API-R-04 | status=flagged                                                                                 | หน้าเตือนก่อนไป (ไม่ใช่ 302 ตรง)                                                                                          | P1  |
-| API-R-05 | status=blocked                                                                                 | ไม่ redirect (404/451 ตามที่ตกลง)                                                                                       | P1  |
-| API-R-06 | ตัวพิมพ์ต่างกัน `AbC` vs `abc`                                                                      | ถือเป็นคนละ code (base62 case-sensitive)                                                                               | P2  |
-| API-R-07 | cache miss → hit                                                                               | ครั้งที่ 2 ไม่ query Mongo (spy), TTL Redis ≈ 1 ชม.                                                                       | P1  |
-| API-R-08 | คลิกถูกบันทึก                                                                                      | job เข้าคิว, worker บันทึก clicks (ipHash ไม่ใช่ IP ดิบ, country/device/browser/referrer ถูก), clickCount +1                 | P1  |
-| API-R-09 | Redis ล่ม                                                                                       | redirect ยังทำงาน (fallback Mongo) หรือ fail แบบที่ตกลง, ไม่ 500 ยาว                                                      | P2  |
-| API-R-10 | rate limit 300/นาที/IP                                                                          | ครั้งที่ 301 → 429                                                                                                       | P2  |
-| API-R-11 | `/{code}` ผ่าน Next.js ได้ผลเหมือน `/r/:code` ทุกกรณีข้างบน; คำสงวน (`/login`, `/app`) ไม่ถูกตีเป็น code | ✓                                                                                                                    | P1  |
+| ID       | กรณี                                                                                            | คาดหวัง                                                                                                                               | P   |
+| -------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --- |
+| API-R-01 | code มีอยู่ active ok                                                                             | 302, `Location` = originalUrl ตรงทุกตัวอักษร (รวม query/fragment/unicode), มี `Cache-Control` ที่ไม่ทำให้ browser cache ถาวร                 | P1  |
+| API-R-02 | ไม่มี code / ลิงก์ถูก soft delete                                                                   | 404 หน้าสวย ไม่มี stack, สองกรณีตอบเหมือนกัน                                                                                               | P1  |
+| API-R-03 | isActive=false                                                                                 | 410 หน้า "ลิงก์ถูกปิดใช้งาน", ไม่มี `Location`                                                                                               | P1  |
+| API-R-04 | status=flagged                                                                                 | 200 หน้าเตือนแสดงปลายทาง ไม่มี `Location`; กดยืนยันแล้วจึงไปปลายทาง; ปุ่มยืนยันกันการส่งต่อแบบอัตโนมัติ (ไม่มี meta refresh/JS redirect เอง)             | P1  |
+| API-R-05 | status=blocked                                                                                 | 410 หน้า "ลิงก์ถูกระงับเพราะไม่ปลอดภัย" (ไม่ใช่ 451), ไม่เปิดเผย URL ปลายทางเป็นลิงก์กดได้                                                          | P1  |
+| API-R-06 | ตัวพิมพ์ต่างกัน `AbC1234` vs `abc1234`                                                              | redirect ไปที่เดียวกัน (แปลงเป็นตัวพิมพ์เล็กก่อนค้นหา) ทั้ง cache hit และ miss                                                                    | P1  |
+| API-R-07 | cache miss → hit                                                                               | ครั้งที่ 2 ไม่ query Mongo (spy), TTL Redis ≈ 1 ชม.                                                                                       | P1  |
+| API-R-08 | คลิกถูกบันทึก                                                                                      | job เข้าคิว, worker บันทึก clicks (ipHash ไม่ใช่ IP ดิบ, country/device/browser/referrer ถูก), clickCount +1                                 | P1  |
+| API-R-09 | Redis ล่ม (หยุด redis ระหว่าง test)                                                               | redirect ยัง 302 จาก Mongo (fail-open), ข้ามการบันทึกคลิกและมี log warning, rate limit redirect ปล่อยผ่าน, ไม่ 500; Redis กลับมาแล้วบันทึกคลิกต่อได้ | P1  |
+| API-R-10 | rate limit 300/นาที/IP                                                                          | ครั้งที่ 301 → 429 `RATE_LIMITED`                                                                                                        | P2  |
+| API-R-11 | `/{code}` ผ่าน Next.js ได้ผลเหมือน `/r/:code` ทุกกรณีข้างบน; คำสงวน (`/login`, `/app`) ไม่ถูกตีเป็น code | ✓                                                                                                                                    | P1  |
 
 ### 2.13 GET /health
 
-| ID       | กรณี            | คาดหวัง                                                    | P   |
-| -------- | -------------- | --------------------------------------------------------- | --- |
-| API-H-01 | ปกติ            | 200 `{status:"ok", mongo:"up", redis:"up"}`               | P1  |
-| API-H-02 | Redis/Mongo ล่ม | status บอก down (503), ไม่เปิดเผย connection string/version | P2  |
+| ID       | กรณี                 | คาดหวัง                                                                                                           | P   |
+| -------- | ------------------- | ---------------------------------------------------------------------------------------------------------------- | --- |
+| API-H-01 | ปกติ                 | 200 `{status:"ok", mongo:"up", redis:"up"}`                                                                      | P1  |
+| API-H-02 | Redis ล่ม / Mongo ล่ม | `status:"degraded"` และ `redis:"down"` / `mongo:"down"` (HTTP status ดู §7.2), ไม่เปิดเผย connection string/version | P1  |
 
 ### 2.14 ทั่วทุก endpoint
 
@@ -225,6 +236,8 @@
 - Body ไม่ใช่ JSON, JSON เสีย, body ใหญ่เกิน (เช่น 1MB) → 400/413 ไม่ใช่ 500
 - Security headers (Helmet + CSP) มีครบ, CORS ตอบเฉพาะ origin หน้าเว็บ (ลอง `Origin: https://evil.test` ต้องไม่ได้ `Access-Control-Allow-Origin`)
 - ตรวจกับ `docs/openapi.yaml`: response จริงต้องผ่าน schema (ใช้ jest-openapi หรือเทียบเท่า)
+- ทุก `error.code` ที่ test เจอต้องอยู่ใน `packages/shared/src/errors.ts` (test import จากไฟล์นี้ ห้าม hardcode string) และ 500 ใด ๆ ต้องเป็น `INTERNAL_ERROR` ไม่มีรายละเอียดภายใน
+- Auth endpoint ทุกตัวเมื่อ Redis ล่ม → 503 `SERVICE_UNAVAILABLE` (fail-closed)
 
 ---
 
@@ -245,7 +258,7 @@
 | SEC-IDOR-05 | GET /links/:id/stats                                                                                    | ☐   |
 | SEC-IDOR-06 | GET /links (+ `q`, `status`, `sort`) ไม่มีของ B                                                           | ☐   |
 | SEC-IDOR-07 | GET /stats/overview ไม่รวมคลิก/ลิงก์ของ B                                                                   | ☐   |
-| SEC-IDOR-08 | DELETE /me ของ A ไม่ลบข้อมูล B                                                                             | ☐   |
+| SEC-IDOR-08 | `POST /me/delete` ของ A ไม่ลบข้อมูล B (ลิงก์, คลิก, redirect ของ B ยังใช้ได้)                                    | ☐   |
 | SEC-IDOR-09 | ส่ง `userId` ของ B ใน body/query ทุก endpoint → 400 และไม่มีผล                                              | ☐   |
 | SEC-IDOR-10 | ตรวจโค้ด (static): ไม่มี `findById`/`findOne({_id})` ตรงใน module links/stats (ESLint rule หรือ grep ใน CI) | ☐   |
 | SEC-IDOR-11 | test อัตโนมัติวนทุก route ที่มี `:id` จาก router ของ Nest เพื่อกันลืม endpoint ใหม่                                 | ☐   |
@@ -264,35 +277,37 @@
 
 ### 3.3 Open redirect / SSRF (ตอนสร้างและแก้ลิงก์)
 
-| ID          | URL ทดสอบ                                                                                                 | คาดหวัง                     | ☐   |
-| ----------- | --------------------------------------------------------------------------------------------------------- | -------------------------- | --- |
-| SEC-SSRF-01 | `http://127.0.0.1`, `http://localhost`, `http://[::1]`, `http://0.0.0.0`                                  | 400                        | ☐   |
-| SEC-SSRF-02 | private: `10.x`, `172.16–31.x`, `192.168.x`, `100.64.x` (CGNAT)                                           | 400                        | ☐   |
-| SEC-SSRF-03 | link-local/metadata: `169.254.169.254`, `fe80::`, `fd00::`                                                | 400                        | ☐   |
-| SEC-SSRF-04 | รูปแบบ IP แปลก: `2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`, `::ffff:127.0.0.1`                      | 400                        | ☐   |
-| SEC-SSRF-05 | โดเมนที่ resolve เป็น IP ภายใน (mock DNS เช่น `internal.test → 10.0.0.1`, `*.nip.io`)                         | 400                        | ☐   |
-| SEC-SSRF-06 | userinfo หลอก `https://short.macdev.online@evil.test`, `https://evil.test\@good.test`                     | ตีความ host ถูก (WHATWG URL) | ☐   |
-| SEC-SSRF-07 | IDN/punycode, ตัวพิมพ์ใหญ่, จุดท้ายโดเมน หลบ blocklist                                                          | ยังโดนบล็อก                  | ☐   |
-| SEC-SSRF-08 | ย่อลิงก์ของเราซ้อน / ลิงก์ shortener อื่นชี้วนกลับมา                                                                 | 400 (โดเมนตัวเอง)           | ☐   |
-| SEC-SSRF-09 | ระบบไม่ fetch ปลายทางเอง (ไม่มี request ออกไปที่ URL ผู้ใช้ ตรวจด้วย nock ว่าไม่มี outbound นอกจาก Safe Browsing/DNS) | ☐                          |
-| SEC-SSRF-10 | `Location` header ไม่มี CRLF injection (`%0d%0a` ใน URL)                                                    | ☐                          |
-| หมายเหตุ     | DNS rebinding: ตรวจตอนสร้างเท่านั้น ถ้าระบบไม่ fetch ปลายทาง ความเสี่ยง SSRF ต่ำ; บันทึกเป็นข้อจำกัดที่ยอมรับ              |                            |     |
+| ID          | URL ทดสอบ                                                                                                 | คาดหวัง                                                                                                                      | ☐   |
+| ----------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --- |
+| ทุกข้อ        | คาดหวัง error code                                                                                         | IP/โฮสต์ภายใน → `URL_PRIVATE_NETWORK`, โดเมนตัวเอง → `URL_SELF_REFERENCE`, blocklist → `URL_UNSAFE`, URL ผิดรูป → `URL_INVALID` |     |
+| SEC-SSRF-01 | `http://127.0.0.1`, `http://localhost`, `http://[::1]`, `http://0.0.0.0`                                  | 400                                                                                                                         | ☐   |
+| SEC-SSRF-02 | private: `10.x`, `172.16–31.x`, `192.168.x`, `100.64.x` (CGNAT)                                           | 400                                                                                                                         | ☐   |
+| SEC-SSRF-03 | link-local/metadata: `169.254.169.254`, `fe80::`, `fd00::`                                                | 400                                                                                                                         | ☐   |
+| SEC-SSRF-04 | รูปแบบ IP แปลก: `2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`, `::ffff:127.0.0.1`                      | 400                                                                                                                         | ☐   |
+| SEC-SSRF-05 | โดเมนที่ resolve เป็น IP ภายใน (mock DNS เช่น `internal.test → 10.0.0.1`, `*.nip.io`)                         | 400                                                                                                                         | ☐   |
+| SEC-SSRF-06 | userinfo หลอก `https://short.macdev.online@evil.test`, `https://evil.test\@good.test`                     | ตีความ host ถูก (WHATWG URL)                                                                                                  | ☐   |
+| SEC-SSRF-07 | IDN/punycode, ตัวพิมพ์ใหญ่, จุดท้ายโดเมน หลบ blocklist                                                          | ยังโดนบล็อก                                                                                                                   | ☐   |
+| SEC-SSRF-08 | ย่อลิงก์ของเราซ้อน / ลิงก์ shortener อื่นชี้วนกลับมา                                                                 | 400 (โดเมนตัวเอง)                                                                                                            | ☐   |
+| SEC-SSRF-09 | ระบบไม่ fetch ปลายทางเอง (ไม่มี request ออกไปที่ URL ผู้ใช้ ตรวจด้วย nock ว่าไม่มี outbound นอกจาก Safe Browsing/DNS) | ☐                                                                                                                           |
+| SEC-SSRF-10 | `Location` header ไม่มี CRLF injection (`%0d%0a` ใน URL)                                                    | ☐                                                                                                                           |
+| หมายเหตุ     | DNS rebinding: ตรวจตอนสร้างเท่านั้น ถ้าระบบไม่ fetch ปลายทาง ความเสี่ยง SSRF ต่ำ; บันทึกเป็นข้อจำกัดที่ยอมรับ              |                                                                                                                             |     |
 
 ### 3.4 Brute force / Rate limit / CAPTCHA
 
-| ID         | กรณี                                                                                          | ☐   |
-| ---------- | -------------------------------------------------------------------------------------------- | --- |
-| SEC-BF-01  | login ผิด 5 ครั้ง/15 นาที ต่อ email+IP → ล็อกชั่วคราว (API-LOG-04)                                   | ☐   |
-| SEC-BF-02  | กระจายหลาย email จาก IP เดียว → ติด auth 10/นาที/IP                                             | ☐   |
-| SEC-BF-03  | ปลอม `X-Forwarded-For` เพื่อเปลี่ยน IP → ไม่ช่วยหลบ limit (trust proxy ตั้งเฉพาะ proxy ของเรา)       | ☐   |
-| SEC-BF-04  | ข้อความตอนถูกล็อกไม่บอกว่าอีเมลมีอยู่ (อีเมลไม่มีจริงก็ล็อกเหมือนกัน)                                         | ☐   |
-| SEC-RL-01  | สร้างลิงก์ 30/ชม., 100/วัน ต่อ user (API-LNK-14)                                                  | ☐   |
-| SEC-RL-02  | redirect 300/นาที/IP (API-R-10)                                                               | ☐   |
-| SEC-RL-03  | 429 มี `Retry-After`, รูปแบบ error ตาม contract, limit คืนหลังหมดช่วง (fake time)                 | ☐   |
-| SEC-RL-04  | limit ใช้ Redis กลาง (2 instance ของ API นับร่วมกัน)                                             | ☐   |
-| SEC-CAP-01 | register / resend / forgot ไม่มี captcha หรือ token ไม่ผ่าน → ปฏิเสธ                               | ☐   |
-| SEC-CAP-02 | ใช้ captcha token เดิมซ้ำ (Turnstile token ใช้ได้ครั้งเดียว; ทดสอบบน staging เพราะ test key ผ่านเสมอ) | ☐   |
-| SEC-CAP-03 | Production ไม่ได้ใช้ test key (ตรวจ env ตอนบูต: ถ้า NODE_ENV=production + test key → ไม่บูต)        | ☐   |
+| ID         | กรณี                                                                                                                                         | ☐   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| SEC-BF-01  | login ผิด 5 ครั้ง/15 นาที ต่อ email+IP → ล็อกชั่วคราว (API-LOG-04)                                                                                  | ☐   |
+| SEC-BF-02  | กระจายหลาย email จาก IP เดียว → ติด auth 10/นาที/IP                                                                                            | ☐   |
+| SEC-BF-03  | ปลอม `X-Forwarded-For` เพื่อเปลี่ยน IP → ไม่ช่วยหลบ limit (trust proxy ตั้งเฉพาะ proxy ของเรา)                                                      | ☐   |
+| SEC-BF-04  | ข้อความตอนถูกล็อกไม่บอกว่าอีเมลมีอยู่ (อีเมลไม่มีจริงก็ล็อกเหมือนกัน)                                                                                        | ☐   |
+| SEC-RL-01  | สร้างลิงก์ 30/ชม., 100/วัน ต่อ user (API-LNK-14)                                                                                                 | ☐   |
+| SEC-RL-02  | redirect 300/นาที/IP (API-R-10)                                                                                                              | ☐   |
+| SEC-RL-03  | 429 มี `Retry-After`, รูปแบบ error ตาม contract, limit คืนหลังหมดช่วง (fake time)                                                                | ☐   |
+| SEC-RL-04  | limit ใช้ Redis กลาง (2 instance ของ API นับร่วมกัน)                                                                                            | ☐   |
+| SEC-RL-05  | Redis ล่ม: auth และสร้างลิงก์ตอบ 503 `SERVICE_UNAVAILABLE` (หลบ rate limit ไม่ได้); redirect ปล่อยผ่าน limit ชั่วคราวตามที่ตกลง (ยอมรับความเสี่ยง, บันทึกไว้) | ☐   |
+| SEC-CAP-01 | register / resend / forgot ไม่มี captcha หรือ token ไม่ผ่าน → ปฏิเสธ                                                                              | ☐   |
+| SEC-CAP-02 | ใช้ captcha token เดิมซ้ำ (Turnstile token ใช้ได้ครั้งเดียว; ทดสอบบน staging เพราะ test key ผ่านเสมอ)                                                | ☐   |
+| SEC-CAP-03 | Production ไม่ได้ใช้ test key (ตรวจ env ตอนบูต: ถ้า NODE_ENV=production + test key → ไม่บูต)                                                       | ☐   |
 
 ### 3.5 ยืนยันอีเมล
 
@@ -307,9 +322,9 @@
 
 | ID          | กรณี                                                                                                               | ☐   |
 | ----------- | ----------------------------------------------------------------------------------------------------------------- | --- |
-| SEC-RT-01   | ใช้ refresh token ซ้ำ → revoke ทั้ง family (API-REF-03)                                                               | ☐   |
+| SEC-RT-01   | ใช้ refresh token ซ้ำ → revoke ทั้ง family ตาม `familyId` (API-REF-03)                                                | ☐   |
 | SEC-RT-02   | cookie flags `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`                                                  | ☐   |
-| SEC-RT-03   | เก็บเป็น hash ใน DB, TTL index ที่ `expiresAt` มีจริง                                                                   | ☐   |
+| SEC-RT-03   | เก็บเป็น hash ใน DB (`tokenHash` unique), TTL index ที่ `expiresAt` มีจริง                                              | ☐   |
 | SEC-RT-04   | reset password / ลบบัญชี → refresh ทุกตัว revoke                                                                      | ☐   |
 | SEC-RT-05   | access token ไม่อยู่ใน localStorage/sessionStorage/cookie ที่ JS อ่านได้ (Playwright ตรวจ storage)                       | ☐   |
 | SEC-CSRF-01 | POST /auth/refresh และ /auth/logout จาก origin อื่น (form POST ข้ามไซต์) → ไม่สำเร็จ/ไม่มีผล (SameSite=Lax + ตรวจ Origin) | ☐   |
@@ -332,19 +347,20 @@ payload ตัวอย่าง: `<script>alert(1)</script>`, `"><img src=x one
 
 ### 3.8 เดาอีเมล (User enumeration)
 
-| ID          | จุด                                                                     | คาดหวัง                                                                                     | ☐   |
-| ----------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --- |
-| SEC-ENUM-01 | forgot-password อีเมลมี/ไม่มี                                              | status, body, headers, ข้อความ UI เหมือนกัน, เวลาตอบต่าง < 100ms (เฉลี่ย 20 ครั้ง; ส่งเมลแบบ async) | ☐   |
-| SEC-ENUM-02 | resend-verification                                                    | เหมือนข้อบน                                                                                  | ☐   |
-| SEC-ENUM-03 | login รหัสผิด vs อีเมลไม่มี                                                 | ข้อความเหมือนกัน, เวลาใกล้เคียง (verify argon2 กับ hash ปลอมเมื่อไม่มี user)                         | ☐   |
-| SEC-ENUM-04 | register อีเมลซ้ำ                                                        | รอไผ่ตัดสิน (§7 ข้อ 1)                                                                         | ☐   |
-| SEC-ENUM-05 | หน้า UI forgot-password แสดงข้อความกลาง ๆ เช่น "ถ้ามีบัญชีนี้ เราได้ส่งอีเมลให้แล้ว" | ☐                                                                                          |
+| ID          | จุด                                                                     | คาดหวัง                                                                                                                                  | ☐   |
+| ----------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| SEC-ENUM-01 | forgot-password อีเมลมี/ไม่มี                                              | status, body, headers, ข้อความ UI เหมือนกัน, เวลาตอบต่าง < 100ms (เฉลี่ย 20 ครั้ง; ส่งเมลแบบ async)                                              | ☐   |
+| SEC-ENUM-02 | resend-verification                                                    | เหมือนข้อบน                                                                                                                               | ☐   |
+| SEC-ENUM-03 | login รหัสผิด vs อีเมลไม่มี                                                 | ข้อความเหมือนกัน, เวลาใกล้เคียง (verify argon2 กับ hash ปลอมเมื่อไม่มี user)                                                                      | ☐   |
+| SEC-ENUM-04 | register อีเมลซ้ำ vs อีเมลใหม่                                             | 201 ทั้งคู่, body โครงสร้างเดียวกัน, headers เหมือนกัน, เวลาตอบต่าง < 100ms (เฉลี่ย 20 ครั้ง; hash รหัสผ่านทั้ง 2 กรณี, ส่งเมลแบบ async), ข้อความ UI เหมือนกัน | ☐   |
+| SEC-ENUM-05 | หน้า UI forgot-password แสดงข้อความกลาง ๆ เช่น "ถ้ามีบัญชีนี้ เราได้ส่งอีเมลให้แล้ว" | ☐                                                                                                                                       |
 
 ### 3.9 อื่น ๆ
 
 - ☐ SEC-MISC-01 ไม่มี secret ใน repo (gitleaks ใน CI), `.env.example` มีแต่ชื่อตัวแปร
 - ☐ SEC-MISC-02 Error 500 ไม่หลุด stack/ข้อความ Mongo, log ไม่มีรหัสผ่าน/token/IP ดิบ
-- ☐ SEC-MISC-03 short code สุ่มจาก CSPRNG (`crypto.randomInt`) ไม่ใช่ `Math.random`
+- ☐ SEC-MISC-03 short code สุ่มจาก CSPRNG (`crypto.randomInt`) ไม่ใช่ `Math.random`; กระจายตัวสม่ำเสมอทั้ง 36 ตัวอักษร (สุ่ม 100,000 ตัว ตรวจ chi-square)
+- ☐ SEC-MISC-06 เดา code: base36 7 ตัว ≈ 7.8 × 10¹⁰ แบบ (น้อยกว่า base62 ราว 45 เท่า) ยอมรับได้เพราะมี rate limit redirect 300/นาที/IP; ตรวจว่า 404 ไม่บอกใบ้ว่า code เคยมีอยู่
 - ☐ SEC-MISC-04 `npm audit` ไม่มี High/Critical ใน dependency ที่ใช้ runtime
 - ☐ SEC-MISC-05 OWASP ZAP baseline บน staging (ระยะ 4) ไม่มี High
 
@@ -354,12 +370,12 @@ payload ตัวอย่าง: `<script>alert(1)</script>`, `"><img src=x one
 
 ### 4.1 เมทริกซ์
 
-| มิติ      | ค่า                                                                                                                      |
-| ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| ธีม      | Light, Dark, ตามระบบ (emulate `prefers-color-scheme`)                                                                   |
-| อุปกรณ์   | มือถือ 375×667 (iPhone SE), 390×844, แท็บเล็ต 768×1024, เดสก์ท็อป 1440×900                                                    |
-| Browser | Chromium (ทุก PR), WebKit + Firefox (nightly)                                                                            |
-| หน้า     | Login, Register, Verify, Forgot/Reset, รายการลิงก์, สร้าง/แก้ลิงก์, QR, Dashboard, หน้ารายละเอียดสถิติ, หน้าเตือน flagged, 404, 410 |
+| มิติ      | ค่า                                                                                                                                                                              |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ธีม      | Light, Dark, ตามระบบ (emulate `prefers-color-scheme`)                                                                                                                           |
+| อุปกรณ์   | มือถือ 375×667 (iPhone SE), 390×844, แท็บเล็ต 768×1024, เดสก์ท็อป 1440×900                                                                                                            |
+| Browser | Chromium (ทุก PR), WebKit + Firefox (nightly)                                                                                                                                    |
+| หน้า     | Login, Register, Verify, Forgot/Reset, แถบเตือนยังไม่ยืนยันอีเมล, รายการลิงก์, สร้าง/แก้ลิงก์, QR, Dashboard, หน้ารายละเอียดสถิติ, หน้าเตือน flagged, 404, 410 ปิดใช้งาน, 410 ถูกระงับ, หน้า error 503 |
 
 ### 4.2 Test case
 
@@ -383,22 +399,25 @@ payload ตัวอย่าง: `<script>alert(1)</script>`, `"><img src=x one
 | UI-CH-04   | กราฟบนมือถือ 375px                                                                                | ไม่ล้น, label แกนไม่ทับกัน                                                                       | P1  |
 | UI-CH-05   | ไม่มีข้อมูล / มีวันเดียว / ตัวเลขใหญ่ (1,234,567)                                                        | แสดง empty state, รูปแบบตัวเลขมีคอมมา                                                          | P2  |
 | UI-CH-06   | วันบนแกนเป็นเวลาไทย ตรงกับ API                                                                     | ✓                                                                                           | P1  |
+| UI-ERR-01  | ข้อความ error ทุก code ใน `errors.ts` มีข้อความที่ผู้ใช้อ่านเข้าใจ ไม่แสดง code ดิบ                          | ครบทุก code                                                                                  | P2  |
+| UI-ERR-02  | ช่อง alias พิมพ์ตัวใหญ่                                                                              | แสดงตัวอย่าง shortUrl เป็นตัวเล็ก, บอกกฎ 3–32 ตัวก่อนกดส่ง                                          | P2  |
 | UI-QR-01   | QR ใน Dark mode                                                                                 | QR มีพื้นขาว/ขอบเงียบ สแกนได้ (ถอดด้วย jsQR จาก screenshot)                                       | P1  |
 
 ### 4.3 E2E flow หลัก (Playwright)
 
-| ID     | Flow                                                                                             | P   |
-| ------ | ------------------------------------------------------------------------------------------------ | --- |
-| E2E-01 | สมัคร → เปิดลิงก์ยืนยันจาก MailService ของ test → ล็อกอิน → สร้างลิงก์ → คัดลอก shortUrl → เปิด → ไปถึงปลายทาง | P1  |
-| E2E-02 | ยังไม่ยืนยันอีเมล → หน้าเว็บบอกให้ยืนยัน, ปุ่มสร้างลิงก์ใช้ไม่ได้                                                  | P1  |
-| E2E-03 | ลืมรหัส → รีเซ็ต → ล็อกอินรหัสใหม่; session เดิมในอีกแท็บถูกเด้งออกเมื่อ refresh                                | P1  |
-| E2E-04 | สร้าง alias → ค้นหา → แก้ปลายทาง → ปิด (เปิดลิงก์ได้ 410) → เปิด → ลบ                                     | P1  |
-| E2E-05 | คลิกลิงก์ 3 ครั้ง → Dashboard เห็นยอดหลัง worker ทำงาน (รอแบบ poll ไม่ใช่ sleep ตายตัว)                    | P1  |
-| E2E-06 | ดาวน์โหลด QR PNG/SVG                                                                              | P2  |
-| E2E-07 | access token หมดอายุระหว่างใช้งาน → FE refresh เงียบ ๆ ไม่เด้งออก                                      | P1  |
-| E2E-08 | ออกจากระบบ → กด Back ไม่เห็นข้อมูลเดิม                                                                | P2  |
-| E2E-09 | ลบบัญชี → ล็อกอินไม่ได้, ลิงก์เดิม 404                                                                    | P1  |
-| E2E-10 | ข้อความ error ภาษาไทย/อังกฤษตามที่ออกแบบ ไม่ใช่ code ดิบ                                                | P3  |
+| ID      | Flow                                                                                                                                                           | P   |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| E2E-01  | สมัคร → เปิดลิงก์ยืนยันจาก MailService ของ test → ล็อกอิน → สร้างลิงก์ → คัดลอก shortUrl → เปิด → ไปถึงปลายทาง                                                               | P1  |
+| E2E-02  | ยังไม่ยืนยันอีเมล → ล็อกอินได้, เห็นแถบเตือนพร้อมปุ่มส่งอีเมลยืนยันอีกครั้ง (กดแล้ว MailService ได้เมลใหม่), สร้างลิงก์ไม่ได้และเห็นข้อความจาก `EMAIL_NOT_VERIFIED` → ยืนยันแล้วแถบหายและสร้างได้ | P1  |
+| E2E-03  | ลืมรหัส → รีเซ็ต → ล็อกอินรหัสใหม่; session เดิมในอีกแท็บถูกเด้งออกเมื่อ refresh                                                                                              | P1  |
+| E2E-04  | สร้าง alias ตัวพิมพ์ผสม → ค้นหา → แก้ปลายทาง → ปิด (เปิดลิงก์ได้ 410) → เปิด → ลบ (404) → สร้าง alias เดิมอีกครั้งไม่ได้                                                          | P1  |
+| E2E-04b | ลิงก์ flagged: เปิดแล้วเห็นหน้าเตือน → กดยืนยัน → ถึงปลายทาง; ลิงก์ blocked เห็นหน้าระงับ                                                                                     | P1  |
+| E2E-05  | คลิกลิงก์ 3 ครั้ง → Dashboard เห็นยอดหลัง worker ทำงาน (รอแบบ poll ไม่ใช่ sleep ตายตัว)                                                                                  | P1  |
+| E2E-06  | ดาวน์โหลด QR PNG/SVG                                                                                                                                            | P2  |
+| E2E-07  | access token หมดอายุระหว่างใช้งาน → FE refresh เงียบ ๆ ไม่เด้งออก                                                                                                    | P1  |
+| E2E-08  | ออกจากระบบ → กด Back ไม่เห็นข้อมูลเดิม                                                                                                                              | P2  |
+| E2E-09  | ลบบัญชี → ล็อกอินไม่ได้, ลิงก์เดิม 404                                                                                                                                  | P1  |
+| E2E-10  | ข้อความ error ภาษาไทย/อังกฤษตามที่ออกแบบ ไม่ใช่ code ดิบ                                                                                                              | P3  |
 
 ---
 
@@ -409,13 +428,15 @@ payload ตัวอย่าง: `<script>alert(1)</script>`, `"><img src=x one
 | L1 cache hit (code ร้อน 100 ตัว)                     | 200 RPS คงที่ 5 นาที, หลาย IP จำลอง (ปิด rate limit redirect ใน env load หรือใช้ allowlist) | p95 < 50ms ที่ API (เป้าของภูมิ), p99 < 150ms, error < 0.1%                                          |
 | L2 cache miss (code สุ่ม 10,000 ตัว, flush Redis ก่อน) | 100 RPS 5 นาที                                                                         | p95 < 150ms, error < 0.1%                                                                       |
 | L3 ramp                                            | 0 → 500 RPS ใน 10 นาที                                                                 | หาจุดที่ p95 เกิน 200ms หรือ error > 1% แล้วบันทึกเป็นเพดาน                                              |
-| L4 คิวคลิก                                           | หลัง L1 จบ                                                                             | จำนวน docs ใน `clicks` และผลรวม `clickCount` = จำนวน 302 ที่ k6 นับ (ต่างได้ 0) ภายใน 2 นาที, คิวไม่ค้าง |
+| L4 คิวคลิก (Redis ปกติ)                               | หลัง L1 จบ                                                                             | จำนวน docs ใน `clicks` และผลรวม `clickCount` = จำนวน 302 ที่ k6 นับ (ต่างได้ 0) ภายใน 2 นาที, คิวไม่ค้าง |
 | L5 rate limit                                      | 1 IP ยิง 400 req/นาที                                                                   | 300 แรก 302, ที่เหลือ 429                                                                          |
 | L6 404 code มั่ว                                     | 200 RPS                                                                               | ไม่ query Mongo ทุกครั้งจนช้า (พิจารณา negative cache), p95 < 100ms                                   |
+| L7 Redis ล่ม (staging, แจ้งเจ็ทก่อน)                   | 100 RPS, หยุด Redis กลางรอบ 1 นาที                                                      | redirect ยัง 302 (fail-open), p95 < 300ms ช่วง Redis ล่ม, กลับสู่ปกติภายใน 1 นาทีหลัง Redis กลับ          |
+| Smoke (CI)                                         | 20 RPS 30 วินาที บน service containers                                                  | error = 0%, p95 < 200ms (ใช้กันถอยหลัง ไม่ใช้วัดประสิทธิภาพจริง)                                         |
 
-- ที่รัน: เครื่อง local/staging ของโปรเจกต์เท่านั้น ไม่ยิง production; ถ้ายิง staging บนผู้ให้บริการฟรี (Render/Upstash/Atlas M0) ต้องเช็กโควตาก่อน และแจ้งเจ็ท
+- ที่รัน: smoke ใน CI (service containers) ทุก PR ที่แตะ redirect; L1–L7 บน staging ในระยะ 4 (local ด้วย `npm run dev:stack` ใช้ลองสคริปต์เท่านั้น ไม่ใช้ตัวเลขตัดสิน); ไม่ยิง production; ถ้ายิง staging บนผู้ให้บริการฟรี (Render/Upstash/Atlas M0) ต้องเช็กโควตาก่อน และแจ้งเจ็ท
 - รายงาน: k6 summary JSON + กราฟ p95/RPS แนบในรายงานผล
-- ใช้ผล L1/L2 ช่วงปลายระยะ 2 ตัดสินว่า redirect ผ่าน Next.js middleware หรือ proxy ตรง (ARCHITECTURE §2)
+- การตัดสิน middleware vs proxy (ARCHITECTURE §2) ในระยะ 2: ใช้ผลวัดของภูมิ + k6 smoke เทียบ 2 แบบบนสภาพแวดล้อมเดียวกัน (ตัวเลขเปรียบเทียบได้ แต่ไม่ใช่ค่าจริงของ production)
 
 ---
 
@@ -423,29 +444,46 @@ payload ตัวอย่าง: `<script>alert(1)</script>`, `"><img src=x one
 
 ระดับความรุนแรงบั๊ก: **Critical** = ข้อมูลรั่ว/ข้ามสิทธิ์/ระบบล่ม/ข้อมูลหาย, **High** = ฟีเจอร์หลักใช้ไม่ได้ไม่มีทางเลี่ยง หรือช่องโหว่ใน §3, **Medium** = ใช้ได้แต่ผิด มีทางเลี่ยง, **Low** = ความสวยงาม/ข้อความ
 
-| ระยะ        | เริ่มได้เมื่อ (Entry)                              | ผ่านเมื่อ (Exit)                                                                                                                                                                                                                                                                             |
-| ----------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 รากฐาน    | PLAN/ARCHITECTURE v1                          | ☐ Test plan นี้ไผ่ approve ☐ `openapi.yaml` มีครบทุก endpoint §5 ☐ CI รัน `npm test` ได้ (แม้ยังไม่มี test) ☐ memory-server รันใน CI ได้โดยไม่ต้องใช้ Docker และไม่แตะ Mongo ของระบบ ☐ design tokens 2 โหมดผ่าน contrast AA (แพรตรวจตาราง tokens ของขวัญ) ☐ index ตาม PLAN §3 มีจริง (integration test ของบอส) |
-| 2 หลังบ้านหลัก | โค้ด Auth/Links/Redirect ขึ้น PR                 | ☐ unit + integration + API test ของ Auth, Links, Redirect ผ่าน 100% ใน CI ☐ SEC-IDOR ของ links ครบ ☐ SEC-NOSQL, SEC-SSRF, SEC-RT, SEC-ENUM-01..03 ผ่าน ☐ coverage ตามเป้า §1 ☐ k6 L1/L2 รันครั้งแรกแล้ว ☐ ไม่มีบั๊ก Critical/High ค้าง                                                                |
-| 3 ฟีเจอร์ครบ  | Analytics, Rate limit, หน้า Links/Dashboard ขึ้น | ☐ API-ST ทั้งหมดผ่าน (รวมตัดวัน Bangkok) ☐ SEC-RL, SEC-BF, SEC-XSS, SEC-CSRF ผ่าน ☐ E2E-01..05 ผ่านบน Chromium ☐ axe ไม่มี serious/critical ทั้ง 2 โหมด ☐ ไม่มี Critical/High ค้าง                                                                                                                      |
-| 4 ทดสอบ     | ฟีเจอร์ MVP ครบบน staging                       | ☐ test case P1 ผ่าน 100%, P2 ผ่าน ≥ 95% (ที่เหลือมีบั๊กเปิดและเจ้าของ) ☐ E2E ครบ 3 browser × 2 ธีม × มือถือ/เดสก์ท็อป ☐ k6 L1–L6 ผ่านเกณฑ์ §5 ☐ ZAP baseline ไม่มี High ☐ Critical/High = 0, Medium มีแผนแก้ ☐ รายงานผลทดสอบ + บั๊กลิสต์ส่งไผ่                                                                       |
-| 5 ปล่อยใช้    | Exit ระยะ 4 ผ่าน + ผู้ใช้อนุมัติ deploy              | ☐ smoke test บน production (เมื่อผู้ใช้อนุมัติ, ใช้บัญชีทดสอบ ลบหลังเสร็จ): health, สมัคร→ยืนยัน→สร้าง→redirect, Dark mode ☐ HTTPS + security headers ☐ Turnstile ไม่ใช่ test key ☐ Sentry รับ error ทดสอบได้ ☐ ไม่ยิง load test บน production                                                                   |
+| ระยะ        | เริ่มได้เมื่อ (Entry)                              | ผ่านเมื่อ (Exit)                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 รากฐาน    | PLAN/ARCHITECTURE v1                          | ☐ Test plan นี้ไผ่ approve ☐ `openapi.yaml` มีครบทุก endpoint §5 ☐ CI รัน `npm test` ได้ (แม้ยังไม่มี test) ☐ `npm run dev:stack` รันบนเครื่องนี้ได้โดยไม่ใช้ Docker และไม่แตะ Mongo ของระบบ ☐ CI มี service containers mongo + redis ☐ `errors.ts` และ `reserved.ts` อยู่ใน `packages/shared` ☐ design tokens 2 โหมดผ่าน contrast AA (แพรตรวจตาราง tokens ของขวัญ) ☐ index ตาม PLAN §3 มีจริง (integration test ของบอส) |
+| 2 หลังบ้านหลัก | โค้ด Auth/Links/Redirect ขึ้น PR                 | ☐ unit + integration + API test ของ Auth, Links, Redirect ผ่าน 100% ใน CI ☐ SEC-IDOR ของ links ครบ ☐ SEC-NOSQL, SEC-SSRF, SEC-RT, SEC-ENUM-01..04 ผ่าน ☐ กรณี Redis ล่ม (API-LNK-17, API-R-09) ผ่าน ☐ coverage ตามเป้า §1 ☐ k6 smoke ใน CI เขียว ☐ ไม่มีบั๊ก Critical/High ค้าง                                                                                                                           |
+| 3 ฟีเจอร์ครบ  | Analytics, Rate limit, หน้า Links/Dashboard ขึ้น | ☐ API-ST ทั้งหมดผ่าน (รวมตัดวัน Bangkok) ☐ SEC-RL, SEC-BF, SEC-XSS, SEC-CSRF ผ่าน ☐ E2E-01..05 ผ่านบน Chromium ☐ axe ไม่มี serious/critical ทั้ง 2 โหมด ☐ ไม่มี Critical/High ค้าง                                                                                                                                                                                                                          |
+| 4 ทดสอบ     | ฟีเจอร์ MVP ครบบน staging                       | ☐ test case P1 ผ่าน 100%, P2 ผ่าน ≥ 95% (ที่เหลือมีบั๊กเปิดและเจ้าของ) ☐ E2E ครบ 3 browser × 2 ธีม × มือถือ/เดสก์ท็อป ☐ k6 L1–L7 บน staging ผ่านเกณฑ์ §5 ☐ ZAP baseline ไม่มี High ☐ Critical/High = 0, Medium มีแผนแก้ ☐ รายงานผลทดสอบ + บั๊กลิสต์ส่งไผ่                                                                                                                                                                |
+| 5 ปล่อยใช้    | Exit ระยะ 4 ผ่าน + ผู้ใช้อนุมัติ deploy              | ☐ smoke test บน production (เมื่อผู้ใช้อนุมัติ, ใช้บัญชีทดสอบ ลบหลังเสร็จ): health, สมัคร→ยืนยัน→สร้าง→redirect, Dark mode ☐ HTTPS + security headers ☐ Turnstile ไม่ใช่ test key ☐ Sentry รับ error ทดสอบได้ ☐ ไม่ยิง load test บน production                                                                                                                                                                       |
 
 ---
 
-## 7) คำถาม/จุดที่ต้องตกลงก่อนเขียน test (ส่งไผ่)
+## 7) ข้อตกลงและคำถามที่เหลือ
 
-1. **POST /auth/register อีเมลซ้ำ** ตอบอะไร? ถ้า 409 จะเดาอีเมลได้ แม้ forgot/resend ปิดไว้แล้ว แนะนำ: ตอบ 201 แบบเดียวกัน แล้วส่งอีเมลแจ้งเจ้าของบัญชีแทน
-2. user ยังไม่ยืนยันอีเมล ล็อกอินได้ไหม (แนะนำ: ได้ แต่สร้างลิงก์ไม่ได้) และ error code ที่ใช้
-3. กฎ alias: ความยาวต่ำสุด/สูงสุด, อักขระที่อนุญาต (แนะนำ `[A-Za-z0-9_-]{3,32}`), case-sensitive หรือไม่, รายการคำต้องห้ามอยู่ที่ไหน
-4. ลิงก์ status=blocked ตอบ 404 หรือ 451? ลิงก์ที่ลบแล้วตอบ 404 หรือ 410?
-5. รายการ error `code` ทั้งหมด (เช่น `VALIDATION_ERROR`, `ALIAS_TAKEN`, `RATE_LIMITED`, `EMAIL_NOT_VERIFIED`) ขอใส่ใน `packages/shared` ให้ test อ้างอิงได้
-6. `limit > 100` ให้ 400 หรือ clamp เป็น 100?
-7. series วันที่ไม่มีคลิกให้ใส่ 0 หรือไม่ใส่
-8. Redis ล่ม redirect ควร fallback Mongo หรือ fail?
-9. Docker ใช้บนเครื่องนี้ไม่ได้: E2E/k6 ต้องการ Mongo + Redis ที่รันจริง จะใช้ `mongodb-memory-server` + `redis-memory-server` ใน dev script หรือรอ staging ของเจ็ท? (ทั้งนี้ห้ามชี้ไป Mongo ของระบบ OpenBot)
+### 7.1 ตกลงแล้ว (ARCHITECTURE §9, ใส่ใน test case ข้างบนแล้ว)
 
----
+| เรื่อง                | ข้อตกลง                                                                                                                     | Test ID                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| อีเมลซ้ำตอนสมัคร       | 201 body เดียวกับกรณีปกติ + เมลแจ้งเจ้าของเดิม                                                                                    | API-REG-04, SEC-ENUM-04                   |
+| ยังไม่ยืนยันอีเมล        | ล็อกอินได้, POST /links → 403 `EMAIL_NOT_VERIFIED`                                                                            | API-LOG-03, API-LNK-02, E2E-02            |
+| code/alias          | ไม่แยกตัวพิมพ์ เก็บตัวเล็ก, code base36 7 ตัว, alias `^[a-z0-9_-]{3,32}$` ห้ามขึ้นต้น/ลงท้าย `-` `_`, คำสงวนใน `reserved.ts`            | API-LNK-01, 05–09, API-R-06               |
+| สถานะ redirect      | ลบ (soft) 404 ห้ามใช้ code ซ้ำ, ปิด 410, blocked 410, flagged 200 หน้าเตือน                                                      | API-R-02–05, API-ID-08b                   |
+| Error codes         | `packages/shared/src/errors.ts`                                                                                            | §2.14                                     |
+| limit > 100         | 400 `VALIDATION_ERROR`                                                                                                     | API-LST-02                                |
+| series              | เติม 0 ทุกวัน (Bangkok)                                                                                                       | API-ST-06                                 |
+| Redis ล่ม            | redirect fail-open, auth/สร้างลิงก์ 503, /health redis=down                                                                   | API-R-09, API-LNK-17, API-H-02, SEC-RL-05 |
+| สภาพแวดล้อม          | `dev:stack` (local), service containers (CI), k6 เต็มบน staging                                                             | §0, §5                                    |
+| ล็อกบัญชี (§10.4)      | 423 `ACCOUNT_LOCKED`                                                                                                       | API-LOG-04, SEC-BF                        |
+| ลบบัญชี (§10.3–10.4)  | `POST /me/delete` body `{password}`, code ไป `retiredCodes` ใช้ซ้ำไม่ได้                                                       | API-ME-03–06, SEC-IDOR-08                 |
+| Stats (§10.1)       | breakdown เป็นอาร์เรย์ `[{key,count}]`                                                                                        | API-ST-10                                 |
+| Contract อื่น (§10.4) | 401 `INVALID_CREDENTIALS`, 409 `ALIAS_TAKEN`, `sort` ±createdAt/±clickCount, cookie `refresh_token`, `/health` ok/degraded | API-LOG-01/02, API-LST-06, API-H-01/02    |
+
+### 7.2 คำถามที่เหลือ (ไม่บล็อกการเขียน test plan)
+
+1. ~~`ACCOUNT_LOCKED` 423 หรือ 429~~ ตกลงแล้ว 423 (§10.4)
+2. สุ่ม code ชนครบ 5 ครั้งแล้วตอบอะไร (แนะนำ 503 `SERVICE_UNAVAILABLE` หรือ 500 `INTERNAL_ERROR`)?
+3. ลิงก์ flagged: นับคลิกตอนเปิดหน้าเตือน หรือหลังกดยืนยัน (แนะนำ: หลังกดยืนยัน)?
+4. `/health` ตอน Redis ล่มตอบ HTTP 200 หรือ 503 (มีผลกับ health check ของ Render ที่อาจรีสตาร์ตเครื่องโดยไม่จำเป็น)?
+5. PLAN.md §1, §5 และ ARCHITECTURE §6 ยังเขียนว่า base62; ขอแก้ให้ตรงกับ §9 กันสับสน
+6. เรื่องเล็ก (P2–P3) ที่แพรจะใช้ค่าที่แนะนำ ถ้าไม่มีใครค้าน: refresh พร้อมกันด้วย cookie เดียว (API-REF-06) ได้ชุดที่ใช้ได้ชุดเดียว, ขอรีเซ็ตใหม่แล้ว token เก่าใช้ไม่ได้ (API-PW-06), PATCH body ว่าง → 400 (API-ID-07), QR ไม่ส่ง format → png (API-QR-02)
+7. `docs/openapi.yaml` ยังเป็น `DELETE /me` และรหัสผิดตอบ 403 `INVALID_CREDENTIALS`; ขอแก้เป็น `POST /me/delete` และสรุปว่ารหัสผิดตอบ 401 หรือ 403 (test ตอนนี้ยอมทั้งคู่)
+8. route redirect อยู่ใต้ `/api/v1` (`/api/v1/r/:code`) หรือ `/r/:code`? test ใช้ `/api/v1/r` เป็นค่าเริ่มต้น เปลี่ยนได้ด้วย `API_TEST_REDIRECT_BASE`
 
 ## 8) การรายงานบั๊ก
 
@@ -463,3 +501,24 @@ flowchart LR
   C --> D[ระยะ 4: ครบเมทริกซ์ + k6 เต็ม + ZAP + รายงาน]
   D --> E[ระยะ 5: smoke test เมื่อผู้ใช้อนุมัติ]
 ```
+
+## 10) Test code (ระยะ 2)
+
+- ที่อยู่: `apps/api/test/api/` ใน branch `test/phase2` (วิธีรันและ contract ที่แอปต้องมีอยู่ใน `README.md` ข้างใน)
+- เขียนตาม contract ก่อนมีโค้ดจริง: suite ข้ามตัวเองจนกว่าจะมี `src/app.module.ts` และ `src/app.setup.ts`
+- ใช้ Mongo/Redis ชั่วคราวเท่านั้น (mongodb-memory-server, redis-memory-server หรือ service container ใน CI) มีตัวกันใช้ DB ผิดตัวตาม §0
+- บริการภายนอกเป็นของปลอมทั้งหมด (อีเมล, captcha, Safe Browsing, DNS) ผ่าน provider: `MailService`, `CaptchaService`, `SafeBrowsingService`, `DnsResolver`
+
+| ไฟล์                                     | Test ID                                                                          |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| `infra.test.ts`                         | ตัวกัน DB ผิดตัว (§0), เปิด/ปิด Redis ชั่วคราว                                           |
+| `auth.api.test.ts`                      | API-REG, VER, LOG, REF, PW, ME-01/02/04/05, SEC-RT-01/03, SEC-BF-04, SEC-ENUM-04 |
+| `links.api.test.ts`                     | API-LNK-01–16, API-LST-01–06, API-ID-01–09, API-ID-08b                           |
+| `redirect.api.test.ts`                  | API-R-01–08, R-10, API-H-01                                                      |
+| `security/idor.api.test.ts`             | SEC-IDOR-01–07, 09, 11 (04, 05, 07 รอระยะ 3)                                     |
+| `security/nosql.api.test.ts`            | SEC-NOSQL-01–06, API-LST-07                                                      |
+| `security/ssrf.api.test.ts`             | SEC-SSRF-01–08                                                                   |
+| `security/account-deletion.api.test.ts` | API-ME-03, API-ME-06, SEC-IDOR-08, SEC-RT-04                                     |
+| `security/redis-down.api.test.ts`       | API-R-09, API-LNK-17, SEC-RL-05, API-H-02                                        |
+
+ยังไม่มี test code: API-LOG-05, API-REF-04 (ต้องใช้ fake time), API-LNK-15b, QR/Stats (ระยะ 3), UI/E2E, k6

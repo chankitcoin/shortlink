@@ -1,0 +1,426 @@
+/** Auth API (test-plan §2.1–2.6, ARCHITECTURE §4, §5, §9.1–9.2, §10.4). */
+import {
+  api,
+  ApiContext,
+  bearer,
+  CAPTCHA_BAD,
+  createLink,
+  createUser,
+  describeApi,
+  expectError,
+  expectNoLeak,
+  login,
+  PASSWORD,
+  rawRefreshCookieHeader,
+  refreshCookie,
+  register,
+  startApi,
+  uniqueEmail,
+  withCookie,
+} from './harness';
+
+let ctx: ApiContext;
+
+describeApi('Auth API', () => {
+  beforeAll(async () => {
+    ctx = await startApi();
+  });
+  afterAll(async () => {
+    await ctx?.close();
+  });
+  beforeEach(async () => {
+    await ctx.reset();
+  });
+
+  describe('POST /auth/register', () => {
+    it('API-REG-01: 201 {user}, not verified, one verification mail, no secrets', async () => {
+      const email = uniqueEmail();
+      const res = await register(ctx, { email });
+      expect(res.status).toBe(201);
+      expect(res.body.user).toMatchObject({ email, emailVerified: false, role: 'user' });
+      expect(res.body.user).not.toHaveProperty('passwordHash');
+      expectNoLeak(res);
+      expect(ctx.mail.to(email)).toHaveLength(1);
+      expect(ctx.mail.lastToken(email)).toBeTruthy();
+    });
+
+    it('API-REG-02: password 9 chars -> 400, 10 chars -> 201', async () => {
+      expectError(await register(ctx, { password: '123456789' }), 400, 'VALIDATION_ERROR');
+      expect((await register(ctx, { password: '1234567890' })).status).toBe(201);
+    });
+
+    it.each([['not-an-email'], [''], [`${'a'.repeat(250)}@example.test`]])(
+      'API-REG-03: invalid email %p -> 400 VALIDATION_ERROR',
+      async (email) => {
+        expectError(await register(ctx, { email }), 400, 'VALIDATION_ERROR');
+      },
+    );
+
+    it('API-REG-04 / SEC-ENUM-04: duplicate email -> same 201 shape, no new account, owner notified', async () => {
+      const email = uniqueEmail('dup');
+      const first = await register(ctx, { email, name: 'Owner' });
+      expect(first.status).toBe(201);
+      await ctx.flushRedis();
+      const mailsBefore = ctx.mail.to(email).length;
+
+      const again = await register(ctx, {
+        email: `  ${email.toUpperCase()}  `,
+        password: 'another-pass-123',
+        name: 'Intruder',
+      });
+      expect(again.status).toBe(201);
+      expect(Object.keys(again.body).sort()).toEqual(Object.keys(first.body).sort());
+      expect(Object.keys(again.body.user).sort()).toEqual(Object.keys(first.body.user).sort());
+      expect(again.body.user.emailVerified).toBe(false);
+
+      const users = await ctx.db.collection('users').find({ email }).toArray();
+      expect(users).toHaveLength(1);
+      expect(users[0]!.name).toBe('Owner');
+      expect(ctx.mail.to(email).length).toBe(mailsBefore + 1); // notice to the existing owner
+      // the intruder's password was not applied to the existing account
+      expect((await login(ctx, email, 'another-pass-123')).status).toBe(401);
+    });
+
+    it('API-REG-05: missing or failing captcha -> CAPTCHA_FAILED, no user', async () => {
+      const email = uniqueEmail();
+      expectError(
+        await register(ctx, { email, captchaToken: CAPTCHA_BAD }),
+        [400, 403],
+        'CAPTCHA_FAILED',
+      );
+      const noCaptcha = await ctx.http
+        .post(api('/auth/register'))
+        .send({ email, password: PASSWORD, name: 'x' });
+      expect([400, 403]).toContain(noCaptcha.status);
+      expect(await ctx.db.collection('users').countDocuments({ email })).toBe(0);
+    });
+
+    it('API-REG-06: extra fields (role, emailVerified) -> 400, never admin', async () => {
+      const email = uniqueEmail();
+      const res = await register(ctx, { email, role: 'admin', emailVerified: true } as never);
+      expectError(res, 400, 'VALIDATION_ERROR');
+      expect(await ctx.db.collection('users').countDocuments({ role: 'admin' })).toBe(0);
+    });
+
+    it('API-REG-08: password stored as argon2id', async () => {
+      const email = uniqueEmail();
+      await register(ctx, { email });
+      const u = await ctx.db.collection('users').findOne({ email });
+      expect(String(u?.passwordHash)).toMatch(/^\$argon2id\$/);
+    });
+  });
+
+  describe('POST /auth/verify-email, /auth/resend-verification', () => {
+    it('API-VER-01/02/03: token verifies once, stored hashed', async () => {
+      const email = uniqueEmail();
+      await register(ctx, { email });
+      const token = ctx.mail.lastToken(email);
+      const stored = await ctx.db.collection('emailVerifications').find({}).toArray();
+      expect(JSON.stringify(stored)).not.toContain(token);
+
+      expect((await ctx.http.post(api('/auth/verify-email')).send({ token })).status).toBe(204);
+      const u = await ctx.db.collection('users').findOne({ email });
+      expect(u?.emailVerified).toBe(true);
+      expectError(
+        await ctx.http.post(api('/auth/verify-email')).send({ token }),
+        400,
+        'TOKEN_INVALID',
+      );
+      expectError(
+        await ctx.http.post(api('/auth/verify-email')).send({ token: 'x'.repeat(43) }),
+        400,
+        'TOKEN_INVALID',
+      );
+    });
+
+    it('API-VER-02: expired token -> TOKEN_EXPIRED (or TOKEN_INVALID once TTL removed it)', async () => {
+      const email = uniqueEmail();
+      await register(ctx, { email });
+      const token = ctx.mail.lastToken(email);
+      await ctx.db
+        .collection('emailVerifications')
+        .updateMany({}, { $set: { expiresAt: new Date(Date.now() - 60_000) } });
+      const res = await ctx.http.post(api('/auth/verify-email')).send({ token });
+      expect(res.status).toBe(400);
+      expect(['TOKEN_EXPIRED', 'TOKEN_INVALID']).toContain(res.body.error.code);
+    });
+
+    it('API-VER-04 / SEC-ENUM-02: resend answers 204 the same for known, unknown and verified emails', async () => {
+      const known = uniqueEmail();
+      await register(ctx, { email: known });
+      const verified = await createUser(ctx);
+      const answers = [];
+      for (const email of [known, uniqueEmail('nobody'), verified.email]) {
+        const res = await ctx.http
+          .post(api('/auth/resend-verification'))
+          .send({ email, captchaToken: 'test-captcha-pass' });
+        answers.push({ status: res.status, body: res.text });
+      }
+      expect(answers.every((a) => a.status === 204)).toBe(true);
+      expect(new Set(answers.map((a) => a.body)).size).toBe(1);
+    });
+
+    it('API-VER-05: resend with failing captcha -> CAPTCHA_FAILED', async () => {
+      const res = await ctx.http
+        .post(api('/auth/resend-verification'))
+        .send({ email: uniqueEmail(), captchaToken: CAPTCHA_BAD });
+      expectError(res, [400, 403], 'CAPTCHA_FAILED');
+    });
+  });
+
+  describe('POST /auth/login', () => {
+    it('API-LOG-01: 200 {accessToken,user} + refresh_token cookie with the right flags', async () => {
+      const u = await createUser(ctx);
+      const res = await login(ctx, u.email);
+      expect(res.status).toBe(200);
+      expect(typeof res.body.accessToken).toBe('string');
+      expect(res.body.user.email).toBe(u.email);
+      const cookie = rawRefreshCookieHeader(res)!;
+      expect(cookie).toBeDefined();
+      expect(cookie).toMatch(/;\s*HttpOnly/i);
+      expect(cookie).toMatch(/;\s*Secure/i);
+      expect(cookie).toMatch(/;\s*SameSite=Lax/i);
+      expect(cookie).toMatch(/;\s*Path=\/api\/v1\/auth(;|$)/i);
+      const maxAge = /Max-Age=(\d+)/i.exec(cookie)?.[1];
+      const expires = /Expires=([^;]+)/i.exec(cookie)?.[1];
+      const seconds = maxAge ? Number(maxAge) : (new Date(expires!).getTime() - Date.now()) / 1000;
+      expect(seconds).toBeGreaterThan(29 * 86400);
+      expect(seconds).toBeLessThanOrEqual(30 * 86400 + 5);
+    });
+
+    it('API-LOG-02 / SEC-ENUM-03: wrong password and unknown email give the identical 401', async () => {
+      const u = await createUser(ctx);
+      const wrong = await login(ctx, u.email, 'wrong-password-1');
+      const unknown = await login(ctx, uniqueEmail('ghost'), 'wrong-password-1');
+      expectError(wrong, 401, 'INVALID_CREDENTIALS');
+      expectError(unknown, 401, 'INVALID_CREDENTIALS');
+      expect(unknown.body).toEqual(wrong.body);
+      expect(refreshCookie(wrong)).toBeNull();
+    });
+
+    it('API-LOG-03: unverified user can log in but POST /links -> 403 EMAIL_NOT_VERIFIED', async () => {
+      const u = await createUser(ctx, { verified: false });
+      const me = await ctx.http.get(api('/me')).set(bearer(u.accessToken));
+      expect(me.status).toBe(200);
+      expect(me.body.user.emailVerified).toBe(false);
+      expectError(
+        await createLink(ctx, u, { originalUrl: 'https://example.com' }),
+        403,
+        'EMAIL_NOT_VERIFIED',
+      );
+      expect((await ctx.http.get(api('/links')).set(bearer(u.accessToken))).status).toBe(200);
+    });
+
+    it('API-LOG-04 / SEC-BF-01: 5 failures in 15 min lock email+IP -> 423 ACCOUNT_LOCKED even with the right password', async () => {
+      const u = await createUser(ctx);
+      for (let i = 0; i < 5; i++) {
+        expectError(await login(ctx, u.email, `bad-password-${i}`), 401, 'INVALID_CREDENTIALS');
+      }
+      expectError(await login(ctx, u.email), 423, 'ACCOUNT_LOCKED');
+    });
+
+    it('SEC-BF-04: lockout does not reveal whether the email exists', async () => {
+      const ghost = uniqueEmail('ghost');
+      for (let i = 0; i < 5; i++) await login(ctx, ghost, `bad-password-${i}`);
+      expectError(await login(ctx, ghost, 'bad-password-x'), 423, 'ACCOUNT_LOCKED');
+    });
+
+    it('API-LOG-06: forged JWTs are rejected', async () => {
+      const u = await createUser(ctx);
+      const [h, p] = u.accessToken.split('.');
+      const payload = JSON.parse(Buffer.from(p!, 'base64url').toString());
+      const none = `${Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')}.${p}.`;
+      const tampered = `${h}.${Buffer.from(JSON.stringify({ ...payload, sub: '0'.repeat(24) })).toString('base64url')}.${u.accessToken.split('.')[2]}`;
+      for (const token of [none, tampered, 'garbage', `${u.accessToken}x`]) {
+        expectError(await ctx.http.get(api('/me')).set(bearer(token)), 401, 'UNAUTHORIZED');
+      }
+    });
+  });
+
+  describe('POST /auth/refresh, /auth/logout', () => {
+    it('API-REF-01: rotates the refresh token', async () => {
+      const u = await createUser(ctx);
+      const res = await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh));
+      expect(res.status).toBe(200);
+      expect(typeof res.body.accessToken).toBe('string');
+      const next = refreshCookie(res);
+      expect(next).toBeTruthy();
+      expect(next).not.toBe(u.refresh);
+    });
+
+    it('API-REF-02: missing or garbage cookie -> 401', async () => {
+      expectError(await ctx.http.post(api('/auth/refresh')), 401, 'UNAUTHORIZED');
+      expectError(
+        await ctx.http.post(api('/auth/refresh')).set(withCookie('garbage')),
+        401,
+        'UNAUTHORIZED',
+      );
+    });
+
+    it('API-REF-03 / SEC-RT-01: reusing a rotated token revokes the whole family', async () => {
+      const u = await createUser(ctx);
+      const r1 = await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh));
+      const t2 = refreshCookie(r1)!;
+      // attacker replays the old token
+      expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh))).status).toBe(
+        401,
+      );
+      // the legitimate newer token is now dead too
+      expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(t2))).status).toBe(401);
+      const live = await ctx.db.collection('refreshTokens').countDocuments({ revokedAt: null });
+      expect(live).toBe(0);
+    });
+
+    it('API-REF-06: two parallel refreshes with one cookie never yield two usable tokens', async () => {
+      const u = await createUser(ctx);
+      const [a, b] = await Promise.all([
+        ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh)),
+        ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh)),
+      ]);
+      const tokens = [a, b].filter((r) => r.status === 200).map((r) => refreshCookie(r)!);
+      let usable = 0;
+      for (const t of tokens) {
+        await ctx.flushRedis();
+        if ((await ctx.http.post(api('/auth/refresh')).set(withCookie(t))).status === 200) usable++;
+      }
+      expect(usable).toBeLessThanOrEqual(1);
+    });
+
+    it('API-REF-05: logout clears the cookie and kills the refresh token', async () => {
+      const u = await createUser(ctx);
+      const out = await ctx.http.post(api('/auth/logout')).set(withCookie(u.refresh));
+      expect(out.status).toBe(204);
+      const cleared = rawRefreshCookieHeader(out);
+      expect(cleared).toMatch(/refresh_token=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i);
+      expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh))).status).toBe(
+        401,
+      );
+    });
+
+    it('SEC-RT-03: refresh tokens are stored hashed', async () => {
+      const u = await createUser(ctx);
+      const docs = await ctx.db.collection('refreshTokens').find({}).toArray();
+      expect(docs.length).toBeGreaterThan(0);
+      expect(JSON.stringify(docs)).not.toContain(u.refresh);
+    });
+  });
+
+  describe('POST /auth/forgot-password, /auth/reset-password', () => {
+    const forgot = (email: string, captchaToken = 'test-captcha-pass') =>
+      ctx.http.post(api('/auth/forgot-password')).send({ email, captchaToken });
+
+    it('API-PW-01 / SEC-ENUM-01: same 204 for known and unknown emails, mail only to the known one', async () => {
+      const u = await createUser(ctx);
+      const before = ctx.mail.outbox.length;
+      const a = await forgot(u.email);
+      const b = await forgot(uniqueEmail('nobody'));
+      expect(a.status).toBe(204);
+      expect(b.status).toBe(204);
+      expect(a.text).toBe(b.text);
+      expect(ctx.mail.outbox.length).toBe(before + 1);
+    });
+
+    it('API-PW-02: failing captcha -> CAPTCHA_FAILED', async () => {
+      expectError(await forgot(uniqueEmail(), CAPTCHA_BAD), [400, 403], 'CAPTCHA_FAILED');
+    });
+
+    it('API-PW-03 / SEC-RT-04: reset changes the password and revokes every refresh token', async () => {
+      const u = await createUser(ctx);
+      await forgot(u.email);
+      const token = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      const res = await ctx.http
+        .post(api('/auth/reset-password'))
+        .send({ token, newPassword: 'brand-new-pass-1' });
+      expect(res.status).toBe(204);
+      await ctx.flushRedis();
+      expect((await login(ctx, u.email, 'brand-new-pass-1')).status).toBe(200);
+      expect((await login(ctx, u.email, u.password)).status).toBe(401);
+      expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh))).status).toBe(
+        401,
+      );
+    });
+
+    it('API-PW-04: reused, wrong or expired token -> 400', async () => {
+      const u = await createUser(ctx);
+      await forgot(u.email);
+      const token = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      const reset = (t: string) =>
+        ctx.http
+          .post(api('/auth/reset-password'))
+          .send({ token: t, newPassword: 'brand-new-pass-1' });
+      expect((await reset(token)).status).toBe(204);
+      expectError(await reset(token), 400, 'TOKEN_INVALID');
+      expectError(await reset('y'.repeat(43)), 400, 'TOKEN_INVALID');
+
+      await forgot(u.email);
+      const t2 = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      await ctx.db
+        .collection('passwordResets')
+        .updateMany({}, { $set: { expiresAt: new Date(Date.now() - 60_000) } });
+      const expired = await reset(t2);
+      expect(expired.status).toBe(400);
+      expect(['TOKEN_EXPIRED', 'TOKEN_INVALID']).toContain(expired.body.error.code);
+    });
+
+    it('API-PW-05: new password shorter than 10 -> VALIDATION_ERROR', async () => {
+      const u = await createUser(ctx);
+      await forgot(u.email);
+      const token = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      expectError(
+        await ctx.http.post(api('/auth/reset-password')).send({ token, newPassword: 'short' }),
+        400,
+        'VALIDATION_ERROR',
+      );
+    });
+
+    it('API-PW-07: reset link uses APP_URL, not the Host header', async () => {
+      const u = await createUser(ctx);
+      await ctx.http
+        .post(api('/auth/forgot-password'))
+        .set('Host', 'evil.test')
+        .set('X-Forwarded-Host', 'evil.test')
+        .send({ email: u.email, captchaToken: 'test-captcha-pass' });
+      const mail = ctx.mail.to(u.email).pop()!;
+      expect(`${mail.text}${mail.html ?? ''}`).not.toContain('evil.test');
+      expect(`${mail.text}${mail.html ?? ''}`).toContain('https://short.macdev.online');
+    });
+  });
+
+  describe('GET /me, POST /me/delete (§10.4)', () => {
+    it('API-ME-01/02: /me needs a token and never returns secrets', async () => {
+      const u = await createUser(ctx);
+      const me = await ctx.http.get(api('/me')).set(bearer(u.accessToken));
+      expect(me.status).toBe(200);
+      expect(me.body.user.id).toBe(u.id);
+      expectNoLeak(me);
+      expectError(await ctx.http.get(api('/me')), 401, 'UNAUTHORIZED');
+    });
+
+    it('API-ME-04: wrong or missing password deletes nothing', async () => {
+      const u = await createUser(ctx);
+      const wrong = await ctx.http
+        .post(api('/me/delete'))
+        .set(bearer(u.accessToken))
+        .send({ password: 'wrong-password-1' });
+      // openapi draft says 403, §10.4 lists 401 for INVALID_CREDENTIALS: accept both until aligned
+      expectError(wrong, [401, 403], 'INVALID_CREDENTIALS');
+      expectError(
+        await ctx.http.post(api('/me/delete')).set(bearer(u.accessToken)).send({}),
+        400,
+        'VALIDATION_ERROR',
+      );
+      expect(await ctx.db.collection('users').countDocuments({ email: u.email })).toBe(1);
+    });
+
+    it('DELETE /me is gone (moved to POST /me/delete)', async () => {
+      const u = await createUser(ctx);
+      const res = await ctx.http
+        .delete(api('/me'))
+        .set(bearer(u.accessToken))
+        .send({ password: u.password });
+      expect([404, 405]).toContain(res.status);
+      expect(await ctx.db.collection('users').countDocuments({ email: u.email })).toBe(1);
+    });
+    // Full deletion (all collections, retiredCodes, other user untouched) is in security/account-deletion.api.test.ts
+  });
+});
