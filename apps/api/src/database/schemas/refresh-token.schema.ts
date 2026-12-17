@@ -23,8 +23,24 @@ export class RefreshToken {
   @Prop({ required: true })
   expiresAt!: Date;
 
+  /** Set when the token stops working for a normal rotation (rotated, logged out, family revoked). */
   @Prop({ type: Date, default: null })
   revokedAt!: Date | null;
+
+  /** When this token was exchanged for its successor. Starts the reuse grace window. */
+  @Prop({ type: Date, default: null })
+  rotatedAt!: Date | null;
+
+  /** Tokens issued from this one inside the grace window (atomic $inc, capped). */
+  @Prop({ type: Number, default: 0 })
+  graceIssues!: number;
+
+  /**
+   * Set on every token of the family by logout, reuse detection or a password reset.
+   * Once set, no token of the family works again, grace window included.
+   */
+  @Prop({ type: Date, default: null })
+  familyRevokedAt!: Date | null;
 
   createdAt!: Date;
   updatedAt!: Date;

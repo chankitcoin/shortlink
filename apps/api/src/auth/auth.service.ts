@@ -9,8 +9,11 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 import {
   EMAIL_VERIFICATION_TTL_SECONDS,
   PASSWORD_RESET_TTL_SECONDS,
+  REFRESH_REUSE_GRACE_MAX,
+  REFRESH_REUSE_GRACE_MS,
   REFRESH_TOKEN_TTL_SECONDS,
 } from '../database/constants';
+import { trusted } from '../database/mongoose.config';
 import { EmailVerification, PasswordReset, RefreshToken, User } from '../database/schemas';
 import { CaptchaVerifier } from '../captcha/captcha';
 import { MailService } from '../mail/mail.service';
@@ -162,7 +165,11 @@ export class AuthService {
 
   /**
    * Rotation with reuse detection (ARCHITECTURE §4): each refresh token works once.
-   * Presenting a token that was already rotated or revoked revokes its whole family.
+   * - A token rotated less than REFRESH_REUSE_GRACE_MS ago (two tabs refreshing together) gets
+   *   another token in the same family, at most REFRESH_REUSE_GRACE_MAX times, nothing revoked.
+   * - Any other reuse of a rotated or revoked token revokes its whole family.
+   * Both the normal claim and the grace claim are single conditional updates, so concurrent
+   * requests can never get more than 1 + REFRESH_REUSE_GRACE_MAX tokens from one token.
    */
   async refresh(rawToken: string | undefined): Promise<Issued> {
     if (!rawToken || !OPAQUE_TOKEN_REGEX.test(rawToken)) throw new ApiError('UNAUTHORIZED');
@@ -170,34 +177,71 @@ export class AuthService {
     const doc = await this.refreshTokens.findOne({ tokenHash }).lean().exec();
     if (!doc) throw new ApiError('UNAUTHORIZED');
 
-    const now = new Date();
-    if (doc.revokedAt) {
-      await this.revokeFamily(doc.familyId, now);
-      this.logger.warn(
-        `Refresh token reuse detected; family ${doc.familyId.toHexString()} revoked`,
-      );
-      throw new ApiError('UNAUTHORIZED');
-    }
+    const now = new Date(Date.now());
     if (doc.expiresAt <= now) throw new ApiError('UNAUTHORIZED');
 
-    // Claim the token atomically: of two concurrent requests only one gets a new pair.
-    const claimed = await this.refreshTokens
-      .findOneAndUpdate({ _id: doc._id, revokedAt: null }, { $set: { revokedAt: now } })
+    if (!doc.revokedAt && !doc.familyRevokedAt) {
+      // Normal rotation: of concurrent requests exactly one claims the token here.
+      const claimed = await this.refreshTokens
+        .findOneAndUpdate(
+          { _id: doc._id, revokedAt: null, familyRevokedAt: null },
+          { $set: { revokedAt: now, rotatedAt: now } },
+        )
+        .lean()
+        .exec();
+      if (claimed) return this.issueForFamily(doc.userId, doc.familyId);
+    }
+
+    // Already used. Inside the grace window: a capped, atomic extra token in the same family.
+    const graceStart = new Date(now.getTime() - REFRESH_REUSE_GRACE_MS);
+    const grace = await this.refreshTokens
+      .findOneAndUpdate(
+        {
+          _id: doc._id,
+          familyRevokedAt: null,
+          rotatedAt: trusted({ $gte: graceStart }),
+          graceIssues: trusted({ $lt: REFRESH_REUSE_GRACE_MAX }),
+        },
+        { $inc: { graceIssues: 1 } },
+      )
       .lean()
       .exec();
-    if (!claimed) throw new ApiError('UNAUTHORIZED');
+    if (grace) return this.issueForFamily(doc.userId, doc.familyId);
 
-    const userExists = await this.users.exists({ _id: doc.userId }).exec();
-    if (!userExists) throw new ApiError('UNAUTHORIZED');
-    return this.issueTokens(doc.userId, doc.familyId);
+    const current = await this.refreshTokens.findById(doc._id).lean().exec();
+    const inWindow =
+      !!current?.rotatedAt && current.rotatedAt >= graceStart && !current.familyRevokedAt;
+    if (inWindow) {
+      // Grace budget used up by a burst: refuse this one request, keep the session alive.
+      throw new ApiError('UNAUTHORIZED');
+    }
+    await this.revokeFamily(doc.familyId, now);
+    this.logger.warn(`Refresh token reuse detected; family ${doc.familyId.toHexString()} revoked`);
+    throw new ApiError('UNAUTHORIZED');
   }
 
+  /** Issues a token in an existing family, unless the user is gone or the family was revoked meanwhile. */
+  private async issueForFamily(userId: Types.ObjectId, familyId: Types.ObjectId): Promise<Issued> {
+    const userExists = await this.users.exists({ _id: userId }).exec();
+    if (!userExists) throw new ApiError('UNAUTHORIZED');
+    const issued = await this.issueTokens(userId, familyId);
+    // A logout/reuse revocation that ran between our claim and the insert must still win.
+    const revoked = await this.refreshTokens
+      .exists({ familyId, familyRevokedAt: trusted({ $ne: null }) })
+      .exec();
+    if (revoked) {
+      await this.revokeFamily(familyId, new Date(Date.now()));
+      throw new ApiError('UNAUTHORIZED');
+    }
+    return issued;
+  }
+
+  /** Logout ends the session: the whole family, so a grace re-issue cannot bring it back. */
   async logout(rawToken: string | undefined): Promise<void> {
     if (!rawToken || !OPAQUE_TOKEN_REGEX.test(rawToken)) return;
     const tokenHash = hmacSha256(this.config.refreshTokenSecret, rawToken);
-    await this.refreshTokens
-      .updateOne({ tokenHash, revokedAt: null }, { $set: { revokedAt: new Date() } })
-      .exec();
+    const doc = await this.refreshTokens.findOne({ tokenHash }).lean().exec();
+    if (doc) await this.revokeFamily(doc.familyId, new Date(Date.now()));
   }
 
   private async issueTokens(userId: Types.ObjectId, familyId: Types.ObjectId): Promise<Issued> {
@@ -216,6 +260,9 @@ export class AuthService {
   private async revokeFamily(familyId: Types.ObjectId, now: Date): Promise<void> {
     await this.refreshTokens
       .updateMany({ familyId, revokedAt: null }, { $set: { revokedAt: now } })
+      .exec();
+    await this.refreshTokens
+      .updateMany({ familyId, familyRevokedAt: null }, { $set: { familyRevokedAt: now } })
       .exec();
   }
 
@@ -243,8 +290,13 @@ export class AuthService {
       .updateOne({ _id: doc.userId }, { $set: { passwordHash, emailVerified: true } })
       .exec();
     await this.resets.deleteMany({ userId: doc.userId }).exec();
+    const now = new Date(Date.now());
     await this.refreshTokens
-      .updateMany({ userId: doc.userId, revokedAt: null }, { $set: { revokedAt: new Date() } })
+      .updateMany({ userId: doc.userId, revokedAt: null }, { $set: { revokedAt: now } })
+      .exec();
+    // Also closes the grace window of recently rotated tokens.
+    await this.refreshTokens
+      .updateMany({ userId: doc.userId, familyRevokedAt: null }, { $set: { familyRevokedAt: now } })
       .exec();
   }
 
