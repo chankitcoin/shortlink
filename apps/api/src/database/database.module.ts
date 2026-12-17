@@ -5,10 +5,16 @@ import { MODEL_DEFINITIONS } from './schemas';
 import { LinksRepository } from './repositories/links.repository';
 import { ClicksRepository } from './repositories/clicks.repository';
 import { LinkDailyStatsRepository } from './repositories/link-daily-stats.repository';
+import { RetiredCodesRepository } from './repositories/retired-codes.repository';
 
 configureMongoose();
 
-const repositories = [LinksRepository, ClicksRepository, LinkDailyStatsRepository];
+const repositories = [
+  LinksRepository,
+  ClicksRepository,
+  LinkDailyStatsRepository,
+  RetiredCodesRepository,
+];
 
 @Global()
 @Module({

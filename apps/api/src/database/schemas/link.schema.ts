@@ -50,6 +50,13 @@ export class Link {
   @Prop({ default: 0, min: 0 })
   clickCount!: number;
 
+  /**
+   * Safe Browsing could not be reached when the URL was set, so `status` is 'flagged' until the
+   * re-check job (LinkSafetyRecheckService) gets an answer (ARCHITECTURE §6).
+   */
+  @Prop({ default: false })
+  safetyCheckPending!: boolean;
+
   /** Nice-to-have: link expiry. Not a TTL index, expired links stay for the owner to see. */
   @Prop({ type: Date, default: null })
   expiresAt!: Date | null;
@@ -65,6 +72,10 @@ export class Link {
 export const LinkSchema = SchemaFactory.createForClass(Link);
 LinkSchema.index({ code: 1 }, { unique: true });
 LinkSchema.index({ userId: 1, deletedAt: 1, createdAt: -1 });
+LinkSchema.index(
+  { safetyCheckPending: 1 },
+  { partialFilterExpression: { safetyCheckPending: true }, name: 'links_safety_pending' },
+);
 LinkSchema.index(
   { title: 'text', originalUrl: 'text' },
   { name: 'links_text_search', weights: { title: 3, originalUrl: 1 } },

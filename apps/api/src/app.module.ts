@@ -7,6 +7,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { CaptchaModule } from './captcha/captcha';
 import { MailModule } from './mail/mail.service';
 import { AuthModule } from './auth/auth.module';
+import { LinksModule } from './links/links.module';
 
 @Module({})
 export class AppModule {
@@ -22,6 +23,7 @@ export class AppModule {
         CaptchaModule,
         MailModule,
         AuthModule,
+        LinksModule,
       ],
     };
   }

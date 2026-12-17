@@ -1,0 +1,104 @@
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { MAX_URL_LENGTH } from '@shortlink/shared';
+import { LINK_SORTS, LinkSort } from '../../database/repositories/links.repository';
+import type { LinkStatus } from '../../database/schemas/link.schema';
+
+/**
+ * IsString/IsBoolean come before anything else, so `{"$ne": null}` or `q[$ne]=` is a 400
+ * VALIDATION_ERROR (SEC-NOSQL-03). Unknown fields (userId, code, status, clickCount) are 400 too.
+ */
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+/** Only plain digits become numbers; "abc", "1.5", "-1" or arrays stay invalid and fail IsInt. */
+const digits = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && /^\d{1,9}$/.test(value) ? Number(value) : value;
+
+export const LIST_LIMIT_MAX = 100;
+export const TITLE_MAX = 200;
+export const LINK_STATUSES: LinkStatus[] = ['ok', 'flagged', 'blocked'];
+
+export class CreateLinkDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MAX_URL_LENGTH)
+  originalUrl!: string;
+
+  /** Format and reserved words are checked in LinksService (ALIAS_RESERVED needs its own code). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  alias?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(TITLE_MAX)
+  title?: string;
+}
+
+export class UpdateLinkDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MAX_URL_LENGTH)
+  originalUrl?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(TITLE_MAX)
+  title?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class ListLinksQuery {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  q?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(LINK_STATUSES)
+  status?: LinkStatus;
+
+  @IsOptional()
+  @Transform(digits)
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  page: number = 1;
+
+  /** More than 100 is a 400, not a silent clamp (ARCHITECTURE §9.6). */
+  @IsOptional()
+  @Transform(digits)
+  @IsInt()
+  @Min(1)
+  @Max(LIST_LIMIT_MAX)
+  limit: number = 20;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(LINK_SORTS)
+  sort: LinkSort = '-createdAt';
+}
+
+export class QrQuery {
+  @IsOptional()
+  @IsString()
+  @IsIn(['png', 'svg'])
+  format: 'png' | 'svg' = 'png';
+}
