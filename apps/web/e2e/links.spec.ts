@@ -61,6 +61,10 @@ test.describe('links', () => {
     await expect(main.getByTestId('link-row')).toContainText('ถูกระงับ');
     await page.reload();
     await expect(main.getByLabel('สถานะ')).toHaveValue('blocked');
+    await main.getByLabel('สถานะ').selectOption('off');
+    await expect(page).toHaveURL(/status=off/);
+    await expect(main.getByTestId('link-row')).toHaveCount(1);
+    await expect(main.getByTestId('link-row')).toContainText('ปิดใช้งาน');
   });
 
   test('detail page shows stats and a chart drawn with theme colours', async ({ page }) => {

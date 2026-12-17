@@ -119,6 +119,7 @@ export const linkHandlers = [
     const url = new URL(request.url);
     const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
     const status = url.searchParams.get('status');
+    const isActive = url.searchParams.get('isActive');
     const page = Number(url.searchParams.get('page') ?? 1);
     const limit = Number(url.searchParams.get('limit') ?? 20);
     const sort = (url.searchParams.get('sort') ?? '-createdAt') as LinkSort;
@@ -126,9 +127,13 @@ export const linkHandlers = [
       return fail(400, 'VALIDATION_ERROR');
     if (status && !['ok', 'flagged', 'blocked'].includes(status))
       return fail(400, 'VALIDATION_ERROR');
+    // Like the API: only the strings "true" and "false" are accepted.
+    if (isActive !== null && isActive !== 'true' && isActive !== 'false')
+      return fail(400, 'VALIDATION_ERROR');
     const mine = readDb()
       .links.filter((l) => l.userId === user.id && !l.deletedAt)
       .filter((l) => !status || l.status === status)
+      .filter((l) => isActive === null || l.isActive === (isActive === 'true'))
       .filter(
         (l) => !q || [l.title, l.originalUrl, l.code].some((f) => f.toLowerCase().includes(q)),
       )

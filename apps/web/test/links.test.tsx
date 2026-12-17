@@ -51,6 +51,24 @@ describe('LinksPage', () => {
     }
   });
 
+  it('filters disabled links with isActive=false and active ones with isActive=true', async () => {
+    navigation.setSearch('status=off');
+    const { unmount } = renderSignedIn(<LinksPage />);
+    await waitFor(async () =>
+      expect(within(await table()).getAllByTestId('link-row')).toHaveLength(1),
+    );
+    expect(within(await table()).getByTestId('link-row')).toHaveTextContent('ปิดใช้งาน');
+    expect(screen.getByLabelText('สถานะ')).toHaveValue('off');
+    unmount();
+
+    navigation.setSearch('status=active');
+    renderSignedIn(<LinksPage />);
+    expect(await screen.findByText('หน้า 1 / 2 · ทั้งหมด 23 ลิงก์')).toBeInTheDocument();
+    for (const word of ['ถูกระงับ', 'รอตรวจสอบ', 'ปิดใช้งาน']) {
+      expect(within(await table()).queryByText(word)).not.toBeInTheDocument();
+    }
+  });
+
   it('shows an empty state for a search with no results', async () => {
     navigation.setSearch('q=nothing-matches-this');
     renderSignedIn(<LinksPage />);
