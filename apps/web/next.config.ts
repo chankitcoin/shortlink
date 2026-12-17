@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { securityHeaders } from './src/lib/security-headers';
+import { shortCodeRewrite } from './src/lib/short-code-route';
 
 /** API_URL (server only), e.g. http://localhost:4000 — proxies /api/v1/* to NestJS in dev/prod. */
 const apiUrl = process.env.API_URL;
@@ -26,7 +27,14 @@ const nextConfig: NextConfig = {
     return [{ source: '/((?!api/).*)', headers }];
   },
   async rewrites() {
-    return apiUrl ? [{ source: '/api/v1/:path*', destination: `${apiUrl}/api/v1/:path*` }] : [];
+    if (!apiUrl) return [];
+    // Plain array = "afterFiles": pages and public/ files always win before these run.
+    return [
+      { source: '/api/v1/:path*', destination: `${apiUrl}/api/v1/:path*` },
+      // Short links (/abc1234, /my-alias) -> API redirect. Temporary until the Cloudflare Worker
+      // decision; the API's 301/302/404/410 and Location come back unchanged.
+      shortCodeRewrite(apiUrl),
+    ];
   },
 };
 
