@@ -11,3 +11,8 @@ export const REFRESH_REUSE_GRACE_MS = 10_000;
 /** Extra tokens one rotated token may still yield inside the grace window (caps a burst). */
 export const REFRESH_REUSE_GRACE_MAX = 2;
 export const STATS_TIMEZONE = 'Asia/Bangkok';
+/**
+ * Stats read raw clicks for today and the STATS_RAW_DAYS - 1 days before it, older days from
+ * linkDailyStats. 89 < 90 keeps a full day of margin before the raw TTL starts deleting.
+ */
+export const STATS_RAW_DAYS = 89;

@@ -61,7 +61,9 @@ export abstract class OwnedRepository<T> {
   protected scope(userId: OwnerId, filter: Plain = {}): FilterQuery<T> {
     const root = this.ownerPath.split('.')[0] as string;
     for (const key of Object.keys(filter)) {
-      if (key === root || key.startsWith(`${root}.`)) {
+      // The owner path, anything under it, or its parent object as a whole. Sibling paths such as
+      // `meta.linkId` (next to `meta.userId`) are allowed: the owner is still added below.
+      if (key === root || key === this.ownerPath || key.startsWith(`${this.ownerPath}.`)) {
         throw new OwnershipViolationError(
           `filter may not set "${key}"; the owner comes from the token`,
         );
