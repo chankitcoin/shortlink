@@ -26,6 +26,9 @@ export const RESERVED_ALIASES = [
   'terms',
   'privacy',
   'status',
+  // Next's error pages; valid alias shapes, so refuse them or /404 would hit the /:code rewrite.
+  '404',
+  '500',
 ] as const;
 
 /**

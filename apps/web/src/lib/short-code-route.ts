@@ -8,15 +8,11 @@
 import { FORBIDDEN_ALIASES, RESERVED_ALIASES } from '../../../../packages/shared/src/reserved';
 
 /**
- * Next's own error routes, which are valid alias shapes but must stay on the web app.
- * `app`, `auth`, `login`, `register`, `_next`, `api` are already in RESERVED_ALIASES;
- * static files (favicon.ico, robots.txt, ...) never match because `.` is not allowed.
+ * Every word that is a web route or a refused alias (incl. Next's 404/500). Lower-case, regex-safe.
+ * Static files (favicon.ico, robots.txt, ...) never match because `.` is not allowed.
  */
-const WEB_ONLY_PATHS = ['404', '500'];
-
-/** Every word that is a web route or a refused alias. Lower-case, regex-safe (a-z 0-9 _ -). */
 export const SHORT_CODE_EXCLUDED: readonly string[] = [
-  ...new Set<string>([...RESERVED_ALIASES, ...FORBIDDEN_ALIASES, ...WEB_ONLY_PATHS]),
+  ...new Set<string>([...RESERVED_ALIASES, ...FORBIDDEN_ALIASES]),
 ].sort();
 
 /**

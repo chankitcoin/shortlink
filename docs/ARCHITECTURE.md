@@ -111,6 +111,6 @@ Dev ใช้ Turnstile test keys และ mock Safe Browsing ได้
 2. อนุมัติฟิลด์และ index ที่เพิ่ม: `refreshTokens.familyId` + `tokenHash` unique, `tokenHash` unique ใน passwordResets/emailVerifications, links `{userId, deletedAt, createdAt:-1}`, clicks index `meta.userId`/`meta.linkId` + timestamp, `byBrowser`
 3. ลบบัญชี: ย้าย code ของ user ไปเก็บใน collection `retiredCodes` `{ code (unique), retiredAt }` ซึ่งไม่มีข้อมูลส่วนตัว ก่อนลบลิงก์จริง และตอนสร้างลิงก์ต้องเช็กว่า code ไม่ซ้ำกับทั้ง `links` และ `retiredCodes` (ทำในระยะ 2 พร้อม Auth)
 4. Contract: 401 `INVALID_CREDENTIALS`, 423 `ACCOUNT_LOCKED`, 409 `ALIAS_TAKEN`, `sort` = `±createdAt | ±clickCount`, cookie `refresh_token`, `/health` → `status: ok|degraded` และแต่ละบริการ `up|down`, **ลบบัญชีเปลี่ยนจาก `DELETE /me` เป็น `POST /me/delete`** (body: password)
-5. คำสงวนเพิ่ม: auth, me, links, stats, docs, assets, public, about, terms, privacy, status | คำต้องห้ามเพิ่ม: macdev, www, mail, webmail, root, administrator, oauth, callback, payment, wallet
+5. คำสงวนเพิ่ม: auth, me, links, stats, docs, assets, public, about, terms, privacy, status, 404, 500 (หน้า error ของ Next ไม่ให้ชน rewrite `/:code`) | คำต้องห้ามเพิ่ม: macdev, www, mail, webmail, root, administrator, oauth, callback, payment, wallet
 6. รับการแก้ไฟล์ root ของบอส: เรียง workspaces ให้ `packages/*` ก่อน, api ใช้ Jest, เพิ่ม `SEED_PASSWORD` ใน .env.example
 7. ขั้นตอน merge ระหว่างที่เปิด PR ไม่ได้: dev push branch → ไผ่รีวิวและรัน lint/typecheck/build/test ในเครื่อง → ไผ่ merge แบบ fast-forward เข้า main → ตรวจว่า CI บน main ผ่าน
