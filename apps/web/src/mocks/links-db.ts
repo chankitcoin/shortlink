@@ -3,7 +3,12 @@
  * always give the same count (stable tests, no storage of click rows).
  */
 import type { Link } from '@/lib/api/links';
-import type { Breakdown, LinkStats, Series, StatsOverview } from '@/lib/api/stats';
+import type {
+  LinkStats,
+  StatsBreakdownItem,
+  StatsOverview,
+  StatsSeriesPoint,
+} from '@shortlink/shared';
 import { addDays, bangkokDate, daysBetween } from '@/lib/dates';
 
 export interface MockLink extends Link {
@@ -120,8 +125,8 @@ function sumClicks(link: MockLink, from: string, to: string) {
   return total;
 }
 
-export function seriesOf(links: MockLink[], from: string, to: string): Series {
-  const out: Series = [];
+export function seriesOf(links: MockLink[], from: string, to: string): StatsSeriesPoint[] {
+  const out: StatsSeriesPoint[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
     out.push({ date: d, clicks: links.reduce((n, l) => n + dailyClicks(l, d, weightOf(l)), 0) });
   }
@@ -129,7 +134,7 @@ export function seriesOf(links: MockLink[], from: string, to: string): Series {
 }
 
 /** Splits a total into fixed shares; keys sorted by count desc then key, like the API. */
-function split(total: number, shares: [string, number][]): Breakdown {
+function split(total: number, shares: [string, number][]): StatsBreakdownItem[] {
   if (total === 0) return [];
   const sum = shares.reduce((n, [, w]) => n + w, 0);
   let left = total;

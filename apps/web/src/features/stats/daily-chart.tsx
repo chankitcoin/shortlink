@@ -13,11 +13,11 @@ import {
   type TooltipContentProps,
 } from 'recharts';
 import { Button } from '@/components/ui/button';
-import type { Series } from '@/lib/api/stats';
+import type { StatsSeriesPoint } from '@shortlink/shared';
 import { formatDate, formatLongDate, formatShortDate, numberTh } from '@/lib/dates';
 
 function ChartTooltip({ active, payload }: Pick<TooltipContentProps, 'active' | 'payload'>) {
-  const point = (payload?.[0] as { payload?: Series[number] } | undefined)?.payload;
+  const point = (payload?.[0] as { payload?: StatsSeriesPoint } | undefined)?.payload;
   if (!active || !point) return null;
   return (
     <div className="rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg">
@@ -28,7 +28,7 @@ function ChartTooltip({ active, payload }: Pick<TooltipContentProps, 'active' | 
 }
 
 /** Summary for screen readers: total, busiest day and the date range. */
-export function seriesSummary(series: Series): string {
+export function seriesSummary(series: StatsSeriesPoint[]): string {
   const total = series.reduce((sum, p) => sum + p.clicks, 0);
   if (series.length === 0) return 'ไม่มีข้อมูล';
   const peak = series.reduce((a, b) => (b.clicks > a.clicks ? b : a));
@@ -37,7 +37,13 @@ export function seriesSummary(series: Series): string {
 }
 
 /** Daily clicks bar chart with a table fallback. Colours come from the theme tokens. */
-export function DailyChart({ series, title = 'คลิกรายวัน' }: { series: Series; title?: string }) {
+export function DailyChart({
+  series,
+  title = 'คลิกรายวัน',
+}: {
+  series: StatsSeriesPoint[];
+  title?: string;
+}) {
   const [asTable, setAsTable] = useState(false);
   const headingId = useId();
   const total = series.reduce((sum, p) => sum + p.clicks, 0);

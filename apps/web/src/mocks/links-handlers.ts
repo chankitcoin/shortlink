@@ -3,6 +3,7 @@ import {
   ALIAS_REGEX,
   CODE_ALPHABET,
   MAX_URL_LENGTH,
+  STATS_MAX_RANGE_DAYS,
   isReservedAlias,
   normalizeCode,
 } from '@shortlink/shared';
@@ -91,7 +92,12 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 function checkRange(url: URL) {
   const from = url.searchParams.get('from') ?? '';
   const to = url.searchParams.get('to') ?? '';
-  if (!DATE.test(from) || !DATE.test(to) || from > to || daysBetween(from, to) + 1 > 366)
+  if (
+    !DATE.test(from) ||
+    !DATE.test(to) ||
+    from > to ||
+    daysBetween(from, to) + 1 > STATS_MAX_RANGE_DAYS
+  )
     return null;
   return { from, to };
 }
