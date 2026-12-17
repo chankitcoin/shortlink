@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => navigation.router,
   usePathname: () => navigation.pathname,
   useSearchParams: () => navigation.searchParams,
+  useParams: () => navigation.params,
 }));
 
 // Turnstile needs Cloudflare's script; tests use a button that "solves" it.
@@ -38,6 +39,15 @@ if (!window.matchMedia) {
       dispatchEvent: () => false,
     }) as MediaQueryList;
 }
+
+// Recharts' ResponsiveContainer and object URLs for QR images.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+URL.createObjectURL ??= () => 'blob:mock';
+URL.revokeObjectURL ??= () => undefined;
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {

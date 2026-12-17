@@ -4,6 +4,7 @@
  * Passwords here are fake demo values, never real secrets.
  */
 import type { User } from '@/lib/api/auth';
+import { type MockLink, seedLinks } from './links-db';
 
 interface MockUser extends User {
   password: string;
@@ -14,6 +15,7 @@ interface MockState {
   /** userId of the "refresh cookie" holder. Stands in for the httpOnly cookie, which MSW cannot set. */
   session: string | null;
   failedLogins: Record<string, number>;
+  links: MockLink[];
 }
 
 export const DEMO_PASSWORD = 'demo-password-123';
@@ -46,6 +48,7 @@ function seed(): MockState {
     ],
     session: null,
     failedLogins: {},
+    links: seedLinks('u_demo'),
   };
 }
 
@@ -59,7 +62,11 @@ function hasStorage() {
 export function readDb(): MockState {
   if (hasStorage()) {
     const raw = window.localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as MockState;
+    if (raw) {
+      const state = JSON.parse(raw) as MockState;
+      state.links ??= seedLinks('u_demo'); // stored before links existed
+      return state;
+    }
   }
   memory ??= seed();
   return memory;

@@ -49,6 +49,38 @@ test.describe('screenshots @screenshots', () => {
         await login(page, UNVERIFIED);
         await expect(page.getByTestId('verify-banner')).toBeVisible();
         await shot('05-app-verify-banner');
+
+        // Phase 3: links, link detail and dashboard (signed in as the verified demo user).
+        await page.getByRole('button', { name: 'บัญชีของฉัน' }).click();
+        await page.getByRole('menuitem', { name: 'ออกจากระบบ' }).click();
+        await page.goto('/login?next=%2Fapp%2Flinks');
+        await login(page, DEMO);
+        await expect(page.getByRole('main').getByText(/หน้า 1 \/ 2/)).toBeVisible();
+        await shot('06-links');
+
+        await page.getByRole('main').getByRole('button', { name: 'สร้างลิงก์ใหม่' }).click();
+        const dialog = page.getByRole('dialog', { name: 'สร้างลิงก์ใหม่' });
+        await dialog.getByLabel('ลิงก์ปลายทาง').fill('https://phish.example.com/login');
+        await dialog.getByLabel('ชื่อลิงก์สั้น (ไม่บังคับ)').fill('promo');
+        await dialog.getByRole('button', { name: 'สร้างลิงก์' }).click();
+        await expect(dialog.getByLabel('ลิงก์ปลายทาง')).toHaveAttribute('aria-invalid', 'true');
+        await page.screenshot({ path: `${dir}/${theme}-${device}-07-create-error.png` });
+        await page.keyboard.press('Escape');
+
+        await page.goto('/app/links?q=promo');
+        await page.getByRole('main').getByRole('link', { name: 'promo', exact: true }).click();
+        await expect(page.getByRole('img', { name: /กราฟแท่งคลิกรายวัน/ })).toBeVisible();
+        await shot('08-link-detail');
+
+        await page.goto('/app');
+        await expect(page.getByRole('img', { name: /กราฟแท่งคลิกรายวัน/ })).toBeVisible();
+        await shot('09-dashboard');
+        await page
+          .getByRole('img', { name: /กราฟแท่งคลิกรายวัน/ })
+          .locator('.recharts-bar-rectangle')
+          .nth(-3)
+          .hover();
+        await page.screenshot({ path: `${dir}/${theme}-${device}-10-chart-tooltip.png` });
         await context.close();
       });
     }

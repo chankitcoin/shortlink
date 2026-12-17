@@ -16,7 +16,7 @@ export const ERROR_MESSAGES_TH: Record<ErrorCode, string> = {
   LINK_BLOCKED: 'ลิงก์นี้ถูกระงับเพราะอาจไม่ปลอดภัย',
   ALIAS_TAKEN: 'ชื่อลิงก์นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น',
   ALIAS_RESERVED: 'ชื่อลิงก์นี้สงวนไว้ใช้ในระบบ กรุณาเลือกชื่ออื่น',
-  URL_INVALID: 'ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย http:// หรือ https://',
+  URL_INVALID: 'ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย http:// หรือ https:// และโดเมนต้องมีอยู่จริง',
   URL_UNSAFE: 'ลิงก์นี้ไม่ปลอดภัย จึงย่อไม่ได้',
   URL_PRIVATE_NETWORK: 'ย่อลิงก์ที่ชี้ไปเครือข่ายภายในไม่ได้',
   URL_SELF_REFERENCE: 'ย่อลิงก์ของ Shortlink เองไม่ได้',
@@ -30,4 +30,10 @@ export const NETWORK_ERROR_TH = 'เชื่อมต่อเซิร์ฟ�
 export function errorMessageTh(code: string | undefined): string {
   if (code && code in ERROR_MESSAGES_TH) return ERROR_MESSAGES_TH[code as ErrorCode];
   return ERROR_MESSAGES_TH.INTERNAL_ERROR;
+}
+
+/** RATE_LIMITED with a Retry-After value, e.g. "ลองใหม่ในอีก 12 นาที". */
+export function rateLimitedTh(seconds: number): string {
+  const wait = seconds < 60 ? `${seconds} วินาที` : `${Math.ceil(seconds / 60)} นาที`;
+  return `ทำรายการบ่อยเกินไป ลองใหม่ในอีก ${wait}`;
 }
