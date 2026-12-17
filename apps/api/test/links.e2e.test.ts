@@ -635,6 +635,104 @@ describe('list (API-LST)', () => {
   });
 });
 
+describe('list isActive filter (API-LST-08)', () => {
+  let u: { accessToken: string; userId: string };
+  const id: Record<string, string> = {};
+  const list = async (qs: string) => {
+    const res = await t.http.get(`${L}?${qs}`).set(auth(u));
+    expect(res.status).toBe(200);
+    return {
+      total: res.body.total as number,
+      ids: (res.body.items as { id: string; isActive: boolean }[]).map((l) => l.id),
+      active: (res.body.items as { isActive: boolean }[]).map((l) => l.isActive),
+    };
+  };
+  const disable = async (linkId: string, owner = u) => {
+    const res = await t.http.patch(`${L}/${linkId}`).set(auth(owner)).send({ isActive: false });
+    expect(res.status).toBe(200);
+  };
+
+  beforeAll(async () => {
+    await clearLimits();
+    u = await signUp(t, email('active-filter'));
+    const other = await signUp(t, email('active-other'));
+    const rows: [string, string][] = [
+      ['onPromo', 'On promo'],
+      ['offPlain', 'Off plain'],
+      ['offPromo', 'Off promo'],
+      ['onFlagged', 'On flagged promo'],
+      ['offDeleted', 'Off deleted promo'],
+    ];
+    for (const [key, title] of rows) {
+      id[key] = (await mustCreate(u, { originalUrl: `https://example.com/${key}`, title })).id;
+    }
+    for (const key of ['offPlain', 'offPromo', 'offDeleted']) await disable(id[key]!);
+    for (const [key, clickCount] of [
+      ['offPromo', 7],
+      ['onFlagged', 0],
+    ] as const) {
+      await systemScope(
+        t.db.m.Link.updateOne(
+          { _id: new Types.ObjectId(id[key]) },
+          { $set: { status: 'flagged', clickCount } },
+        ),
+      );
+    }
+    expect((await t.http.delete(`${L}/${id.offDeleted}`).set(auth(u))).status).toBe(204);
+    // another user's disabled link must never show up
+    const theirs = await mustCreate(other, {
+      originalUrl: 'https://example.com/x',
+      title: 'Off promo',
+    });
+    await disable(theirs.id, other);
+  });
+
+  it('false = disabled only, true = active only, omitted = both; deleted and foreign links never', async () => {
+    const off = await list('isActive=false');
+    expect(off.ids).toEqual([id.offPromo, id.offPlain]);
+    expect(off.total).toBe(2);
+    expect(off.active).toEqual([false, false]);
+    const on = await list('isActive=true');
+    expect(on.ids).toEqual([id.onFlagged, id.onPromo]);
+    expect(on.active).toEqual([true, true]);
+    expect((await list('')).total).toBe(4);
+  });
+
+  it('combines with q, status, sort and paging (total is the filtered count)', async () => {
+    expect((await list('isActive=false&q=promo')).ids).toEqual([id.offPromo]);
+    expect((await list('isActive=true&status=flagged')).ids).toEqual([id.onFlagged]);
+    expect((await list('isActive=false&status=ok')).ids).toEqual([id.offPlain]);
+    expect((await list('isActive=true&q=promo&status=ok')).ids).toEqual([id.onPromo]);
+    expect((await list('isActive=false&sort=-clickCount')).ids).toEqual([id.offPromo, id.offPlain]);
+    expect((await list('isActive=false&sort=createdAt')).ids).toEqual([id.offPlain, id.offPromo]);
+    const p2 = await list('isActive=false&limit=1&page=2');
+    expect(p2).toMatchObject({ total: 2, ids: [id.offPlain] });
+  });
+
+  it('a re-enabled link moves back to the active list', async () => {
+    const res = await t.http.patch(`${L}/${id.offPlain}`).set(auth(u)).send({ isActive: true });
+    expect(res.status).toBe(200);
+    expect((await list('isActive=false')).ids).toEqual([id.offPromo]);
+    expect((await list('isActive=true')).ids).toContain(id.offPlain);
+    await disable(id.offPlain!);
+  });
+
+  it.each([
+    'isActive=1',
+    'isActive=0',
+    'isActive=yes',
+    'isActive=TRUE',
+    'isActive=',
+    'isActive=true&isActive=false',
+    'isActive[$ne]=true',
+    'isActive[$exists]=1',
+  ])('?%s is 400 VALIDATION_ERROR', async (qs) => {
+    const res = await t.http.get(`${L}?${qs}`).set(auth(u));
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
 describe('get / patch / delete (API-ID)', () => {
   it('ID-01..03: own link 200; malformed or unknown id 404 (never 500)', async () => {
     const link = await mustCreate(a, { originalUrl: 'https://example.com/id' });

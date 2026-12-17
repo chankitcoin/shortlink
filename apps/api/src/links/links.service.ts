@@ -97,6 +97,7 @@ export class LinksService {
     const res = await this.links.list(userId, {
       q: query.q?.trim() || undefined,
       status: query.status,
+      isActive: query.isActive,
       page: query.page,
       limit: query.limit,
       sort: query.sort,
