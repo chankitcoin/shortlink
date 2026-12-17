@@ -268,33 +268,87 @@ describeApi('Auth API', () => {
       );
     });
 
-    it('API-REF-03 / SEC-RT-01: reusing a rotated token revokes the whole family', async () => {
+    const refresh = (token: string) => ctx.http.post(api('/auth/refresh')).set(withCookie(token));
+    /** Moves the rotation time of every rotated token back, as if `ms` had passed. */
+    const ageRotation = (ms: number) =>
+      ctx.db
+        .collection('refreshTokens')
+        .updateMany(
+          { rotatedAt: { $ne: null } },
+          { $set: { rotatedAt: new Date(Date.now() - ms) } },
+        );
+
+    it('API-REF-03 / SEC-RT-01: reusing a rotated token after the grace window revokes the whole family', async () => {
       const u = await createUser(ctx);
-      const r1 = await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh));
+      const r1 = await refresh(u.refresh);
       const t2 = refreshCookie(r1)!;
-      // attacker replays the old token
-      expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh))).status).toBe(
-        401,
-      );
+      await ageRotation(11_000);
+      // attacker replays the old token 11 s later
+      expect((await refresh(u.refresh)).status).toBe(401);
       // the legitimate newer token is now dead too
-      expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(t2))).status).toBe(401);
+      expect((await refresh(t2)).status).toBe(401);
       const live = await ctx.db.collection('refreshTokens').countDocuments({ revokedAt: null });
       expect(live).toBe(0);
     });
 
-    it('API-REF-06: two parallel refreshes with one cookie never yield two usable tokens', async () => {
+    it('API-REF-07: reuse inside the 10 s grace window gets a new token in the same family, nothing revoked', async () => {
       const u = await createUser(ctx);
-      const [a, b] = await Promise.all([
-        ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh)),
-        ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh)),
-      ]);
-      const tokens = [a, b].filter((r) => r.status === 200).map((r) => refreshCookie(r)!);
-      let usable = 0;
+      const r1 = await refresh(u.refresh);
+      const t2 = refreshCookie(r1)!;
+      await ageRotation(9_000);
+      const r2 = await refresh(u.refresh);
+      expect(r2.status).toBe(200);
+      expect(typeof r2.body.accessToken).toBe('string');
+      const t3 = refreshCookie(r2)!;
+      expect(t3).toBeTruthy();
+      expect(t3).not.toBe(t2);
+      const docs = await ctx.db.collection('refreshTokens').find({}).toArray();
+      expect(new Set(docs.map((d) => String(d.familyId))).size).toBe(1);
+      expect(docs.every((d) => d.familyRevokedAt === null)).toBe(true);
+      // both tabs keep a working session
+      expect((await refresh(t2)).status).toBe(200);
+      expect((await refresh(t3)).status).toBe(200);
+    });
+
+    it('API-REF-06: two parallel refreshes with one cookie (two tabs) both succeed and both stay usable', async () => {
+      const u = await createUser(ctx);
+      const [a, b] = await Promise.all([refresh(u.refresh), refresh(u.refresh)]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      const tokens = [a, b].map((r) => refreshCookie(r)!);
+      expect(tokens[0]).not.toBe(tokens[1]);
       for (const t of tokens) {
         await ctx.flushRedis();
-        if ((await ctx.http.post(api('/auth/refresh')).set(withCookie(t))).status === 200) usable++;
+        expect((await refresh(t)).status).toBe(200);
       }
-      expect(usable).toBeLessThanOrEqual(1);
+    });
+
+    it('API-REF-08: a burst on one token is capped at 1 + 2 tokens and does not revoke the family', async () => {
+      const u = await createUser(ctx);
+      const results = await Promise.all(Array.from({ length: 6 }, () => refresh(u.refresh)));
+      const ok = results.filter((r) => r.status === 200);
+      expect(ok).toHaveLength(3);
+      for (const r of results.filter((x) => x.status !== 200)) {
+        expectError(r, 401, 'UNAUTHORIZED');
+      }
+      const old = await ctx.db.collection('refreshTokens').findOne({ graceIssues: { $gt: 0 } });
+      expect(old?.graceIssues).toBe(2);
+      // the extra requests were refused without killing the session
+      for (const r of ok) {
+        await ctx.flushRedis();
+        expect((await refresh(refreshCookie(r)!)).status).toBe(200);
+      }
+    });
+
+    it('API-REF-09: logout or reuse revocation also closes the grace window', async () => {
+      const u = await createUser(ctx);
+      const t2 = refreshCookie(await refresh(u.refresh))!;
+      expect((await ctx.http.post(api('/auth/logout')).set(withCookie(t2))).status).toBe(204);
+      // within 10 s, but the session was ended: no new token
+      expectError(await refresh(u.refresh), 401, 'UNAUTHORIZED');
+      const live = await ctx.db
+        .collection('refreshTokens')
+        .countDocuments({ $or: [{ revokedAt: null }, { familyRevokedAt: null }] });
+      expect(live).toBe(0);
     });
 
     it('API-REF-05: logout clears the cookie and kills the refresh token', async () => {
@@ -349,6 +403,25 @@ describeApi('Auth API', () => {
       expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh))).status).toBe(
         401,
       );
+    });
+
+    it('API-PW-03b: a token rotated just before the reset cannot use the grace window', async () => {
+      const u = await createUser(ctx);
+      const r1 = await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh));
+      expect(r1.status).toBe(200);
+      await forgot(u.email);
+      const token = ctx.mail.lastToken(u.email, /^password-reset/);
+      await ctx.http
+        .post(api('/auth/reset-password'))
+        .send({ token, newPassword: 'brand-new-pass-1' })
+        .expect(204);
+      await ctx.flushRedis();
+      expect((await ctx.http.post(api('/auth/refresh')).set(withCookie(u.refresh))).status).toBe(
+        401,
+      );
+      expect(
+        (await ctx.http.post(api('/auth/refresh')).set(withCookie(refreshCookie(r1)!))).status,
+      ).toBe(401);
     });
 
     it('API-PW-04: reused, wrong or expired token -> 400', async () => {

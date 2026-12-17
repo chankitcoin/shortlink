@@ -286,12 +286,27 @@ describe('refresh and logout (API-REF)', () => {
     expectError(await withCookie(`${A}/refresh`, 'garbage'), 401, 'UNAUTHORIZED');
   });
 
-  it('reusing a rotated token revokes the whole family', async () => {
+  it('reusing a rotated token after the 10 s grace window revokes the whole family', async () => {
     const s = await signUp(t, email('reuse'));
     const r1 = await withCookie(`${A}/refresh`, s.refresh);
     const newer = refreshCookie(r1) ?? '';
+    await t.db.m.RefreshToken.updateMany(
+      { userId: s.userId },
+      { $set: { rotatedAt: new Date(Date.now() - 11_000) } },
+    );
     expectError(await withCookie(`${A}/refresh`, s.refresh), 401, 'UNAUTHORIZED');
     expectError(await withCookie(`${A}/refresh`, newer), 401, 'UNAUTHORIZED');
+  });
+
+  it('reusing a rotated token within 10 s gets a new token and keeps the family', async () => {
+    const s = await signUp(t, email('grace'));
+    const newer = refreshCookie(await withCookie(`${A}/refresh`, s.refresh)) ?? '';
+    const again = await withCookie(`${A}/refresh`, s.refresh);
+    expect(again.status).toBe(200);
+    const third = refreshCookie(again) ?? '';
+    expect(third).not.toBe(newer);
+    expect((await withCookie(`${A}/refresh`, newer)).status).toBe(200);
+    expect((await withCookie(`${A}/refresh`, third)).status).toBe(200);
   });
 
   it('expired refresh token → 401', async () => {
@@ -303,13 +318,14 @@ describe('refresh and logout (API-REF)', () => {
     expectError(await withCookie(`${A}/refresh`, s.refresh), 401, 'UNAUTHORIZED');
   });
 
-  it('two concurrent refreshes with one cookie: exactly one wins', async () => {
+  it('two concurrent refreshes with one cookie (two tabs): both get a token', async () => {
     const s = await signUp(t, email('race'));
     const [a, b] = await Promise.all([
       withCookie(`${A}/refresh`, s.refresh),
       withCookie(`${A}/refresh`, s.refresh),
     ]);
-    expect([a.status, b.status].sort()).toEqual([200, 401]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(refreshCookie(a)).not.toBe(refreshCookie(b));
   });
 
   it('logout clears the cookie and the token stops working', async () => {
