@@ -65,8 +65,10 @@ test('E2E-FLOW-01 sign up → link → redirect → stats', async ({ page, reque
     link = found!;
   });
 
-  await test.step('redirect goes to the destination', async () => {
-    await page.goto(`/api/v1/r/${link.code}`);
+  await test.step('the short URL redirects to the destination', async () => {
+    // What a user copies: APP_URL/:code, served by the web's /:code rewrite to the API (#11).
+    expect(link.shortUrl).toBe(new URL(`/${link.code}`, test.info().project.use.baseURL).href);
+    await page.goto(link.shortUrl);
     await expect(page).toHaveURL(DEST);
     await expect(page.getByRole('heading', { name: 'dest-e2e-landing' })).toBeVisible();
   });
