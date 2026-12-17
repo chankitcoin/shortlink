@@ -1,5 +1,5 @@
-# แผนโปรเจกต์: เว็บย่อลิงก์ (URL Shortener) — ฉบับร่างรอผู้ใช้ยืนยัน (v3)
-ผู้จัดทำ: ไผ่ (Dev Lead) | สถานะ: วางแผนเท่านั้น ยังไม่มอบหมายงาน/เขียนโค้ด/deploy
+# แผนโปรเจกต์: เว็บย่อลิงก์ (URL Shortener) — ผู้ใช้อนุมัติแล้ว (v3)
+ผู้จัดทำ: ไผ่ (Dev Lead) | สถานะ: กำลังทำระยะ 1 (deploy/DNS/บริการที่มีค่าใช้จ่าย ยังต้องขออนุมัติ)
 เปลี่ยนแปลงล่าสุด: ฐานข้อมูลเปลี่ยนจาก PostgreSQL+Prisma เป็น MongoDB + Mongoose (ผู้ใช้สั่ง), ธีมแบบ A + Dark mode เป็น Must-have
 
 ## 1) ฟีเจอร์
@@ -8,7 +8,7 @@
 |---|---|
 | Auth | สมัคร/ล็อกอินด้วยอีเมล+รหัสผ่าน, ออกจากระบบ, ลืมรหัสผ่าน (ส่งอีเมลรีเซ็ต) |
 | แยกข้อมูลผู้ใช้ | ทุกลิงก์/สถิติผูกกับ userId, ดูหรือแก้ได้เฉพาะเจ้าของ (คุมในโค้ดทุก query) |
-| ย่อลิงก์ | ใส่ URL ยาว → ได้ short code สุ่ม 7 ตัว (base62), รับเฉพาะ http/https |
+| ย่อลิงก์ | ใส่ URL ยาว → ได้ short code สุ่ม 7 ตัว (base36, ไม่แยกตัวพิมพ์), รับเฉพาะ http/https |
 | Custom alias | ตั้งชื่อลิงก์เอง (เช็กซ้ำ, คำต้องห้าม) |
 | Redirect | `/{code}` → 302 ไปปลายทาง, เร็ว (Redis cache) |
 | จัดการลิงก์ | รายการ, ค้นหา, แก้ปลายทาง, เปิด/ปิด, ลบ |
@@ -109,7 +109,7 @@
 | NoSQL injection | DTO whitelist, sanitizeFilter/strictQuery, ห้ามส่ง object ดิบจาก client เข้า query |
 | Brute force | Rate limit ล็อกอิน, argon2, ล็อกชั่วคราว |
 | XSS/CSRF | Escape output, httpOnly+SameSite cookie, Helmet/CSP |
-| เดา short code | base62 สุ่ม 7+ ตัว |
+| เดา short code | base36 สุ่ม 7 ตัว (~78 พันล้านแบบ) + rate limit redirect |
 | Redirect ช้า | Redis cache + บันทึกคลิกแบบ async |
 | คลิกเยอะจนเต็ม 512MB ของ Atlas ฟรี | time series + TTL 90 วัน, สรุปรายวัน, alert ขนาด, อัปเกรด tier ถ้าจำเป็น |
 | Atlas ฟรีมีข้อจำกัด (connection, ไม่มี backup อัตโนมัติ) | จำกัด connection pool, export สำรองด้วย mongodump ตามรอบ |
@@ -133,5 +133,15 @@
 - ห้ามใช้ MongoDB ของระบบ OpenBot บนเครื่องนี้
 - บัญชีเครื่องนี้ใช้ Docker ไม่ได้ (สิทธิ์ไม่พอ) → เจ็ทเสนอทางเลือก
 
+### โดเมน (Cloudflare)
+- จัดการ DNS ผ่าน Cloudflare MCP: โซน macdev.online มีอยู่แล้ว ยังไม่มี record `short`
+- โซนนี้ใช้ CNAME แบบ proxied ชี้ไปยัง Cloudflare Tunnel หลายชื่อ → ห้ามแก้หรือลบ record เดิม
+- ห้ามใช้ tunnel ของระบบเดิมกับเว็บนี้ หากยังไม่ได้เสนอผู้ใช้
+- ระยะ 5 (เจ็ท): เสนอแผนสร้าง record `short` ชี้ไปยังปลายทางที่เหมาะสม → ขออนุมัติผู้ใช้ผ่านมะลิก่อนแก้ DNS จริง
+
 ## 8) สถานะ
 - ระยะ 1 (รากฐาน): เริ่มแล้ว 2026-12-17
+  - ✓ สถาปัตยกรรม + API contract (ไผ่): ARCHITECTURE.md
+  - ✓ ดีไซน์ (ขวัญ): design/ — HTML mockup 11 หน้า แทน Figma, tokens.css/json, contrast ผ่าน AA; ไผ่รีวิวแล้ว ใช้ lucide-react แทนอีโมจิ, ชื่อ Shortlink เป็นชื่อชั่วคราว
+  - ✓ Test plan v0.1 (แพร): test-plan.md; ไผ่ตอบ 9 คำถามใน ARCHITECTURE §9
+  - ⏳ repo/CI (เจ็ท), schemas (บอส)

@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="th">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width" /><title>
+    รายละเอียดลิงก์</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, sans-serif;
+      background: #888;
+      color: #222;
+    }
+    .light {
+      --bg: #f5f8fc;
+      --surface: #ffffff;
+      --surface2: #eaf0f8;
+      --border: #c9d5e6;
+      --borderStrong: #6b7c99;
+      --text: #0b1b3a;
+      --muted: #4a5b78;
+      --primary: #12306b;
+      --primaryFg: #ffffff;
+      --accent: #38bdf8;
+      --accentText: #0369a1;
+      --accentFg: #06182e;
+      --success: #15803d;
+      --warning: #a15c07;
+      --danger: #b91c1c;
+      --ring: #0284c7;
+      --c1: #12306b;
+      --c2: #0284c7;
+      --c3: #6366f1;
+      --c4: #0d9488;
+      --c5: #d97706;
+      --c6: #be185d;
+      --sh: 0 4px 14px rgba(11, 27, 58, 0.1);
+    }
+    .dark {
+      --bg: #0f1729;
+      --surface: #17223b;
+      --surface2: #1f2c4a;
+      --border: #6f82a8;
+      --borderStrong: #6f82a8;
+      --text: #e8eef9;
+      --muted: #a5b4d0;
+      --primary: #7cc4ff;
+      --primaryFg: #07182e;
+      --accent: #38bdf8;
+      --accentText: #7cc4ff;
+      --accentFg: #06182e;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --danger: #fca5a5;
+      --ring: #7cc4ff;
+      --c1: #7cc4ff;
+      --c2: #a5b4fc;
+      --c3: #5eead4;
+      --c4: #fcd34d;
+      --c5: #f9a8d4;
+      --c6: #86efac;
+      --sh: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    h1.t {
+      font-size: 18px;
+      margin: 16px;
+      color: #fff;
+    }
+    .grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 0 16px 24px;
+      align-items: flex-start;
+    }
+    .cap {
+      font-size: 12px;
+      color: #fff;
+      margin: 0 0 4px;
+    }
+    .f {
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 12px;
+      overflow: hidden;
+      font-size: 14px;
+      line-height: 1.6;
+      position: relative;
+    }
+    .f.d {
+      width: 1040px;
+    }
+    .f.m {
+      width: 375px;
+    }
+    .in {
+      padding: 20px;
+    }
+    .m .in {
+      padding: 14px;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-weight: 600;
+      color: var(--primary);
+      font-size: 18px;
+    }
+    .sp {
+      flex: 1;
+    }
+    .nav a {
+      margin-right: 16px;
+      color: var(--muted);
+    }
+    .m .nav {
+      display: none;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 10px;
+      font-weight: 500;
+      background: var(--primary);
+      color: var(--primaryFg);
+      border: 0;
+    }
+    .btn.s {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--borderStrong);
+    }
+    .btn.a {
+      background: var(--accent);
+      color: var(--accentFg);
+    }
+    .btn.x {
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid var(--danger);
+    }
+    .btn.w {
+      width: 100%;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: var(--sh);
+    }
+    .inp {
+      min-height: 44px;
+      border: 1px solid var(--borderStrong);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 9px 12px;
+      color: var(--text);
+      margin: 4px 0 12px;
+    }
+    .lbl {
+      font-weight: 500;
+      font-size: 14px;
+    }
+    .mut {
+      color: var(--muted);
+    }
+    .at {
+      color: var(--accentText);
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .row > * {
+      flex: 1;
+      min-width: 140px;
+    }
+    .m .row > * {
+      min-width: 100%;
+    }
+    .kpi b {
+      font-size: 28px;
+      display: block;
+      color: var(--text);
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 99px;
+      font-size: 12px;
+      border: 1px solid currentColor;
+      font-weight: 500;
+    }
+    .ok {
+      color: var(--success);
+    }
+    .wr {
+      color: var(--warning);
+    }
+    .er {
+      color: var(--danger);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      height: 120px;
+    }
+    .bars i {
+      flex: 1;
+      background: var(--c1);
+      border-radius: 4px 4px 0 0;
+      min-height: 6px;
+    }
+    .hb {
+      height: 10px;
+      border-radius: 99px;
+      background: var(--surface2);
+      margin: 4px 0 10px;
+      overflow: hidden;
+    }
+    .hb i {
+      display: block;
+      height: 100%;
+      background: var(--c2);
+    }
+    .alert {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid currentColor;
+      background: var(--surface2);
+    }
+    .c {
+      max-width: 420px;
+      margin: 0 auto;
+    }
+    .center {
+      text-align: center;
+    }
+    .hero h2 {
+      font-size: 40px;
+      line-height: 1.3;
+      margin: 8px 0;
+      color: var(--text);
+    }
+    .m .hero h2 {
+      font-size: 28px;
+    }
+    .tabbar {
+      display: none;
+    }
+    .m .tabbar {
+      display: flex;
+      justify-content: space-around;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .foc {
+      outline: 3px solid var(--ring);
+      outline-offset: 2px;
+    }
+    .ann {
+      font-size: 12px;
+      color: var(--accentText);
+      border-left: 3px solid var(--accent);
+      padding-left: 8px;
+      margin: 8px 0;
+    }
+    .qr {
+      width: 120px;
+      height: 120px;
+      background: repeating-conic-gradient(var(--text) 0 25%, var(--surface) 0 50%) 0 0/20px 20px;
+      border: 8px solid var(--surface);
+      outline: 1px solid var(--border);
+    }
+  </style>
+  <h1 class="t">รายละเอียดลิงก์ (4 เฟรม: สว่าง/มืด × เดสก์ท็อป/มือถือ)</h1>
+  <div class="grid">
+    <div class="light">
+      <p class="cap">รายละเอียดลิงก์ · light · desktop</p>
+      <div class="f d">
+        <div class="top">
+          <span class="logo">⛓ Shortlink</span><span class="sp"></span
+          ><span class="nav"><a>ลิงก์</a><a>Dashboard</a><a>Settings</a></span
+          ><button
+            class="btn s"
+            style="min-height: 44px; min-width: 44px; padding: 0 12px"
+            aria-label="สลับธีม"
+          >
+            ◐
+          </button>
+        </div>
+        <div class="in">
+          <span class="at">‹ ลิงก์ทั้งหมด</span>
+          <h2 style="margin: 4px 0">promo <span class="tag ok">ใช้งาน</span></h2>
+          <div class="row">
+            <div class="card">
+              <div class="at"><b>short.macdev.online/promo</b></div>
+              <div class="mut">→ https://shop.example.com/campaign/summer-2026</div>
+              <p style="display: flex; gap: 8px; flex-wrap: wrap">
+                <span class="btn s">⧉ คัดลอก</span><span class="btn s">✎ แก้ไข</span
+                ><span class="btn s">ปิดใช้งาน</span>
+              </p>
+            </div>
+            <div class="card center">
+              <div class="qr" style="margin: 0 auto"></div>
+              <p><span class="btn s">PNG</span> <span class="btn s">SVG</span></p>
+            </div>
+          </div>
+          <div class="card" style="margin: 12px 0">
+            <b>คลิกรายวัน</b>
+            <div class="bars" role="img" aria-label="กราฟคลิกรายวัน 14 วัน">
+              <i style="height: 30%"></i><i style="height: 45%"></i><i style="height: 38%"></i
+              ><i style="height: 60%"></i><i style="height: 52%"></i><i style="height: 70%"></i
+              ><i style="height: 48%"></i><i style="height: 66%"></i><i style="height: 80%"></i
+              ><i style="height: 58%"></i><i style="height: 72%"></i><i style="height: 90%"></i
+              ><i style="height: 64%"></i><i style="height: 85%"></i>
+            </div>
+          </div>
+          <div class="row">
+            <div class="card">
+              <b>ประเทศ</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ไทย</span><span class="mut">72%</span>
+              </div>
+              <div class="hb"><i style="width: 72%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>สหรัฐฯ</span><span class="mut">12%</span>
+              </div>
+              <div class="hb"><i style="width: 12%"></i></div>
+            </div>
+            <div class="card">
+              <b>อุปกรณ์/เบราว์เซอร์</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>มือถือ</span><span class="mut">64%</span>
+              </div>
+              <div class="hb"><i style="width: 64%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>Chrome</span><span class="mut">58%</span>
+              </div>
+              <div class="hb"><i style="width: 58%"></i></div>
+            </div>
+            <div class="card">
+              <b>ที่มา (referrer)</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ตรง</span><span class="mut">40%</span>
+              </div>
+              <div class="hb"><i style="width: 40%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>facebook.com</span><span class="mut">33%</span>
+              </div>
+              <div class="hb"><i style="width: 33%"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="light">
+      <p class="cap">รายละเอียดลิงก์ · light · mobile</p>
+      <div class="f m">
+        <div class="top">
+          <span class="logo">⛓ Shortlink</span><span class="sp"></span
+          ><span class="nav"><a>ลิงก์</a><a>Dashboard</a><a>Settings</a></span
+          ><button
+            class="btn s"
+            style="min-height: 44px; min-width: 44px; padding: 0 12px"
+            aria-label="สลับธีม"
+          >
+            ◐</button
+          ><span class="btn s">☰</span>
+        </div>
+        <div class="in">
+          <span class="at">‹ ลิงก์ทั้งหมด</span>
+          <h2 style="margin: 4px 0">promo <span class="tag ok">ใช้งาน</span></h2>
+          <div class="row">
+            <div class="card">
+              <div class="at"><b>short.macdev.online/promo</b></div>
+              <div class="mut">→ https://shop.example.com/campaign/summer-2026</div>
+              <p style="display: flex; gap: 8px; flex-wrap: wrap">
+                <span class="btn s">⧉ คัดลอก</span><span class="btn s">✎ แก้ไข</span
+                ><span class="btn s">ปิดใช้งาน</span>
+              </p>
+            </div>
+            <div class="card center">
+              <div class="qr" style="margin: 0 auto"></div>
+              <p><span class="btn s">PNG</span> <span class="btn s">SVG</span></p>
+            </div>
+          </div>
+          <div class="card" style="margin: 12px 0">
+            <b>คลิกรายวัน</b>
+            <div class="bars" role="img" aria-label="กราฟคลิกรายวัน 14 วัน">
+              <i style="height: 30%"></i><i style="height: 45%"></i><i style="height: 38%"></i
+              ><i style="height: 60%"></i><i style="height: 52%"></i><i style="height: 70%"></i
+              ><i style="height: 48%"></i><i style="height: 66%"></i>
+            </div>
+          </div>
+          <div class="row">
+            <div class="card">
+              <b>ประเทศ</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ไทย</span><span class="mut">72%</span>
+              </div>
+              <div class="hb"><i style="width: 72%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>สหรัฐฯ</span><span class="mut">12%</span>
+              </div>
+              <div class="hb"><i style="width: 12%"></i></div>
+            </div>
+            <div class="card">
+              <b>อุปกรณ์/เบราว์เซอร์</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>มือถือ</span><span class="mut">64%</span>
+              </div>
+              <div class="hb"><i style="width: 64%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>Chrome</span><span class="mut">58%</span>
+              </div>
+              <div class="hb"><i style="width: 58%"></i></div>
+            </div>
+            <div class="card">
+              <b>ที่มา (referrer)</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ตรง</span><span class="mut">40%</span>
+              </div>
+              <div class="hb"><i style="width: 40%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>facebook.com</span><span class="mut">33%</span>
+              </div>
+              <div class="hb"><i style="width: 33%"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar"><span>🔗 ลิงก์</span><span>📊 สถิติ</span><span>⚙ ตั้งค่า</span></div>
+      </div>
+    </div>
+    <div class="dark">
+      <p class="cap">รายละเอียดลิงก์ · dark · desktop</p>
+      <div class="f d">
+        <div class="top">
+          <span class="logo">⛓ Shortlink</span><span class="sp"></span
+          ><span class="nav"><a>ลิงก์</a><a>Dashboard</a><a>Settings</a></span
+          ><button
+            class="btn s"
+            style="min-height: 44px; min-width: 44px; padding: 0 12px"
+            aria-label="สลับธีม"
+          >
+            ◐
+          </button>
+        </div>
+        <div class="in">
+          <span class="at">‹ ลิงก์ทั้งหมด</span>
+          <h2 style="margin: 4px 0">promo <span class="tag ok">ใช้งาน</span></h2>
+          <div class="row">
+            <div class="card">
+              <div class="at"><b>short.macdev.online/promo</b></div>
+              <div class="mut">→ https://shop.example.com/campaign/summer-2026</div>
+              <p style="display: flex; gap: 8px; flex-wrap: wrap">
+                <span class="btn s">⧉ คัดลอก</span><span class="btn s">✎ แก้ไข</span
+                ><span class="btn s">ปิดใช้งาน</span>
+              </p>
+            </div>
+            <div class="card center">
+              <div class="qr" style="margin: 0 auto"></div>
+              <p><span class="btn s">PNG</span> <span class="btn s">SVG</span></p>
+            </div>
+          </div>
+          <div class="card" style="margin: 12px 0">
+            <b>คลิกรายวัน</b>
+            <div class="bars" role="img" aria-label="กราฟคลิกรายวัน 14 วัน">
+              <i style="height: 30%"></i><i style="height: 45%"></i><i style="height: 38%"></i
+              ><i style="height: 60%"></i><i style="height: 52%"></i><i style="height: 70%"></i
+              ><i style="height: 48%"></i><i style="height: 66%"></i><i style="height: 80%"></i
+              ><i style="height: 58%"></i><i style="height: 72%"></i><i style="height: 90%"></i
+              ><i style="height: 64%"></i><i style="height: 85%"></i>
+            </div>
+          </div>
+          <div class="row">
+            <div class="card">
+              <b>ประเทศ</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ไทย</span><span class="mut">72%</span>
+              </div>
+              <div class="hb"><i style="width: 72%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>สหรัฐฯ</span><span class="mut">12%</span>
+              </div>
+              <div class="hb"><i style="width: 12%"></i></div>
+            </div>
+            <div class="card">
+              <b>อุปกรณ์/เบราว์เซอร์</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>มือถือ</span><span class="mut">64%</span>
+              </div>
+              <div class="hb"><i style="width: 64%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>Chrome</span><span class="mut">58%</span>
+              </div>
+              <div class="hb"><i style="width: 58%"></i></div>
+            </div>
+            <div class="card">
+              <b>ที่มา (referrer)</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ตรง</span><span class="mut">40%</span>
+              </div>
+              <div class="hb"><i style="width: 40%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>facebook.com</span><span class="mut">33%</span>
+              </div>
+              <div class="hb"><i style="width: 33%"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="dark">
+      <p class="cap">รายละเอียดลิงก์ · dark · mobile</p>
+      <div class="f m">
+        <div class="top">
+          <span class="logo">⛓ Shortlink</span><span class="sp"></span
+          ><span class="nav"><a>ลิงก์</a><a>Dashboard</a><a>Settings</a></span
+          ><button
+            class="btn s"
+            style="min-height: 44px; min-width: 44px; padding: 0 12px"
+            aria-label="สลับธีม"
+          >
+            ◐</button
+          ><span class="btn s">☰</span>
+        </div>
+        <div class="in">
+          <span class="at">‹ ลิงก์ทั้งหมด</span>
+          <h2 style="margin: 4px 0">promo <span class="tag ok">ใช้งาน</span></h2>
+          <div class="row">
+            <div class="card">
+              <div class="at"><b>short.macdev.online/promo</b></div>
+              <div class="mut">→ https://shop.example.com/campaign/summer-2026</div>
+              <p style="display: flex; gap: 8px; flex-wrap: wrap">
+                <span class="btn s">⧉ คัดลอก</span><span class="btn s">✎ แก้ไข</span
+                ><span class="btn s">ปิดใช้งาน</span>
+              </p>
+            </div>
+            <div class="card center">
+              <div class="qr" style="margin: 0 auto"></div>
+              <p><span class="btn s">PNG</span> <span class="btn s">SVG</span></p>
+            </div>
+          </div>
+          <div class="card" style="margin: 12px 0">
+            <b>คลิกรายวัน</b>
+            <div class="bars" role="img" aria-label="กราฟคลิกรายวัน 14 วัน">
+              <i style="height: 30%"></i><i style="height: 45%"></i><i style="height: 38%"></i
+              ><i style="height: 60%"></i><i style="height: 52%"></i><i style="height: 70%"></i
+              ><i style="height: 48%"></i><i style="height: 66%"></i>
+            </div>
+          </div>
+          <div class="row">
+            <div class="card">
+              <b>ประเทศ</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ไทย</span><span class="mut">72%</span>
+              </div>
+              <div class="hb"><i style="width: 72%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>สหรัฐฯ</span><span class="mut">12%</span>
+              </div>
+              <div class="hb"><i style="width: 12%"></i></div>
+            </div>
+            <div class="card">
+              <b>อุปกรณ์/เบราว์เซอร์</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>มือถือ</span><span class="mut">64%</span>
+              </div>
+              <div class="hb"><i style="width: 64%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>Chrome</span><span class="mut">58%</span>
+              </div>
+              <div class="hb"><i style="width: 58%"></i></div>
+            </div>
+            <div class="card">
+              <b>ที่มา (referrer)</b>
+              <div style="display: flex; justify-content: space-between">
+                <span>ตรง</span><span class="mut">40%</span>
+              </div>
+              <div class="hb"><i style="width: 40%"></i></div>
+              <div style="display: flex; justify-content: space-between">
+                <span>facebook.com</span><span class="mut">33%</span>
+              </div>
+              <div class="hb"><i style="width: 33%"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="tabbar"><span>🔗 ลิงก์</span><span>📊 สถิติ</span><span>⚙ ตั้งค่า</span></div>
+      </div>
+    </div>
+  </div>
+</html>

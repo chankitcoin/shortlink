@@ -80,3 +80,28 @@ Dev ใช้ Turnstile test keys และ mock Safe Browsing ได้
 - มี test (unit/integration) ผ่าน, lint ผ่าน, CI เขียว
 - รองรับ Light/Dark (งาน FE), ไม่มี secret ในโค้ด
 - PR อธิบายสิ่งที่ทำ + วิธีทดสอบ, ไผ่ approve
+
+## 9) การตัดสินใจเพิ่มเติม (v1.1, ไผ่ตอบคำถามจาก test plan ของแพร)
+1. **สมัครด้วยอีเมลซ้ำ:** ตอบ 201 ด้วย body เดียวกับกรณีปกติ และส่งอีเมลแจ้งเจ้าของบัญชีเดิมว่ามีคนพยายามสมัครด้วยอีเมลนี้ (กันการเดาอีเมล)
+2. **ยังไม่ยืนยันอีเมล:** ล็อกอินได้ แต่ `POST /links` ตอบ 403 `EMAIL_NOT_VERIFIED` และหน้าเว็บแสดงแถบเตือนพร้อมปุ่มส่งอีเมลยืนยันอีกครั้ง
+3. **กฎ code และ alias:** ไม่แยกตัวพิมพ์เล็ก/ใหญ่ทั้งระบบ เก็บเป็นตัวพิมพ์เล็กเสมอ และตอน redirect แปลง code เป็นตัวพิมพ์เล็กก่อนค้นหา
+   - code สุ่ม: base36 (`a-z0-9`) ยาว 7 ตัว ถ้าชนกันให้สุ่มใหม่ไม่เกิน 5 ครั้ง (แทนที่ base62 ใน §6)
+   - alias: `^[a-z0-9_-]{3,32}$` หลังแปลงเป็นตัวพิมพ์เล็กแล้ว ห้ามขึ้นต้นหรือลงท้ายด้วย `-` หรือ `_`
+   - คำสงวนและคำต้องห้ามอยู่ที่ `packages/shared/src/reserved.ts` (รวมคำสงวนใน §2)
+4. **สถานะลิงก์ตอน redirect:**
+   - ลบแล้ว: soft delete (`deletedAt`) ตอบ 404 และห้ามนำ code นั้นกลับมาใช้อีก (กันการยึดลิงก์เก่า)
+   - `isActive=false`: 410 พร้อมหน้า "ลิงก์ถูกปิดใช้งาน"
+   - `status=blocked`: 410 พร้อมหน้า "ลิงก์ถูกระงับเพราะไม่ปลอดภัย" (ไม่ใช้ 451 เพราะสาเหตุไม่ใช่กฎหมาย)
+   - `status=flagged`: 200 แสดงหน้าเตือน และต้องกดยืนยันก่อนจึงไปปลายทาง
+5. **Error codes:** อยู่ที่ `packages/shared/src/errors.ts` ได้แก่ `VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, EMAIL_NOT_VERIFIED, INVALID_CREDENTIALS, ACCOUNT_LOCKED, CAPTCHA_FAILED, TOKEN_INVALID, TOKEN_EXPIRED, NOT_FOUND, ALIAS_TAKEN, ALIAS_RESERVED, URL_INVALID, URL_UNSAFE, URL_PRIVATE_NETWORK, URL_SELF_REFERENCE, RATE_LIMITED, SERVICE_UNAVAILABLE, INTERNAL_ERROR` ถ้าต้องเพิ่ม ให้เสนอผ่าน PR
+6. **`limit > 100`:** ตอบ 400 `VALIDATION_ERROR` ไม่ปัดค่าเงียบ ๆ
+7. **Series ของสถิติ:** เติมวันที่ไม่มีคลิกด้วย 0 ให้ครบทุกวันในช่วง (ตามเวลา Asia/Bangkok)
+8. **Redis ล่ม:**
+   - redirect: ข้ามไปอ่าน Mongo ตรง ๆ ได้ (fail-open) ถ้าส่งคลิกเข้าคิวไม่ได้ ให้ข้ามการบันทึกคลิกนั้นและ log warning ส่วน rate limit ของ redirect ปล่อยผ่านชั่วคราว
+   - auth และการสร้างลิงก์: ตอบ 503 `SERVICE_UNAVAILABLE` (fail-closed เพื่อไม่ให้หลบ rate limit ได้)
+   - `/health` รายงาน redis=down
+9. **สภาพแวดล้อมทดสอบ (เครื่องนี้ไม่มี Docker):**
+   - local/dev/E2E: `mongodb-memory-server` + `redis-memory-server` เรียกผ่าน script `npm run dev:services` (สคริปต์ของเจ็ท รัน mongod/redis-server ที่พอร์ต 27018/6380) หรือ memory-server ใน test
+   - CI (GitHub Actions): ใช้ service containers mongo + redis เพื่อรัน integration, E2E และ k6 smoke
+   - k6 เต็มรูปแบบ: รันบน staging ในระยะ 4
+   - Test setup ต้องหยุดทันทีถ้า URI ชี้ไปที่ Mongo ของระบบ OpenBot (ตามที่แพรกำหนดไว้)
