@@ -1,6 +1,6 @@
 import '../mongoose.config';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { ownerScopePlugin } from '../owner-scope.plugin';
 
 @Schema({ _id: false })
@@ -18,10 +18,10 @@ export type LinkDailyStatDocument = HydratedDocument<LinkDailyStat>;
 /** Permanent per-link, per-day rollup written by the nightly job. */
 @Schema({ collection: 'linkDailyStats', timestamps: true })
 export class LinkDailyStat {
-  @Prop({ type: Types.ObjectId, ref: 'Link', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Link', required: true })
   linkId!: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   userId!: Types.ObjectId;
 
   /**

@@ -8,7 +8,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --runInBand",
     "seed": "ts-node -r tsconfig-paths/register src/seed/seed.ts",
-    "seed:memory": "ts-node -r tsconfig-paths/register src/seed/seed.ts --memory"
+    "seed:memory": "ts-node -r tsconfig-paths/register src/seed/seed.ts --memory",
+    "start": "node dist/main.js",
+    "start:dev": "ts-node -r tsconfig-paths/register src/main.ts"
   },
   "jest": {
     "testEnvironment": "node",
@@ -29,19 +31,32 @@
   "dependencies": {
     "@nestjs/common": "^11.2.14",
     "@nestjs/core": "^11.2.14",
+    "@nestjs/jwt": "^11.0.2",
     "@nestjs/mongoose": "^11.0.4",
+    "@nestjs/platform-express": "^11.2.14",
     "@shortlink/shared": "^0.1.0",
     "argon2": "^0.45.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "cookie-parser": "^1.4.7",
+    "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
     "mongoose": "^8.24.15",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
     "@nestjs/testing": "^11.2.14",
+    "@types/cookie-parser": "^1.4.10",
     "@types/jest": "^29.5.14",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.20.8",
+    "@types/supertest": "^7.2.1",
     "jest": "^29.7.0",
+    "jsonwebtoken": "^9.0.3",
     "mongodb-memory-server": "^12.0.0",
+    "redis-memory-server": "^0.18.1",
+    "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0"

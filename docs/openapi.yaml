@@ -171,6 +171,13 @@ paths:
                 properties:
                   accessToken: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: FORBIDDEN (cross-site request, Origin/Sec-Fetch-Site check)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /auth/logout:
     post:
@@ -179,7 +186,14 @@ paths:
       summary: Revoke the current refresh token and clear the cookie
       security: [{ refreshCookie: [] }]
       responses:
-        '204': { description: Logged out }
+        '204': { description: Logged out (also when the cookie is missing or unknown) }
+        '403':
+          description: FORBIDDEN (cross-site request, Origin/Sec-Fetch-Site check)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /auth/forgot-password:
     post:
@@ -243,10 +257,15 @@ paths:
                 properties:
                   user: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-    delete:
+
+  /me/delete:
+    post:
       operationId: deleteMe
       tags: [me]
-      summary: Delete the account and all its data in every collection
+      summary: Delete the account and all its data in every collection (§10.4)
+      description: |
+        Codes of the user's links move to `retiredCodes` and are never reused. Redirect cache
+        entries are dropped and the refresh cookie is cleared. Rate limited like auth endpoints.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -260,12 +279,15 @@ paths:
                 password: { type: string }
       responses:
         '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: INVALID_CREDENTIALS (wrong password)
+          description: INVALID_CREDENTIALS (wrong password; 403 so the app does not treat it as an expired session)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /links:
     post:
@@ -696,7 +718,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     TokenError:
-      description: TOKEN_INVALID or TOKEN_EXPIRED
+      description: TOKEN_INVALID (unknown, malformed or already used) or TOKEN_EXPIRED (past its lifetime)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

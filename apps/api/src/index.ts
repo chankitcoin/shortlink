@@ -1,4 +1,4 @@
-// Public surface of the API package for now. main.ts (Nest bootstrap) arrives with the Auth/Links work in phase 2.
+// Public surface of the API package.
 export * from './database/database.module';
 export * from './database/owned.repository';
 export * from './database/owner-scope.plugin';
@@ -7,3 +7,13 @@ export * from './database/repositories/links.repository';
 export * from './database/repositories/clicks.repository';
 export * from './database/repositories/link-daily-stats.repository';
 export * from './database/schemas';
+export * from './app.module';
+export * from './app.setup';
+export * from './config/app-config';
+export * from './common/api-error';
+export * from './common/request-context';
+export * from './redis/redis.module';
+export * from './redis/link-cache.service';
+export * from './rate-limit/rate-limiter.service';
+export * from './rate-limit/ip-hasher.service';
+export * from './auth/guards';

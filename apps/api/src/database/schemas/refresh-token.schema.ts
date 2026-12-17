@@ -1,12 +1,12 @@
 import '../mongoose.config';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type RefreshTokenDocument = HydratedDocument<RefreshToken>;
 
 @Schema({ collection: 'refreshTokens', timestamps: true })
 export class RefreshToken {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   userId!: Types.ObjectId;
 
   /** HMAC/SHA-256 of the opaque token. The raw token is only ever in the cookie. */
@@ -17,7 +17,7 @@ export class RefreshToken {
    * All tokens created by rotation from one login share a familyId.
    * Reuse of a revoked token revokes the whole family (ARCHITECTURE §4).
    */
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   familyId!: Types.ObjectId;
 
   @Prop({ required: true })
