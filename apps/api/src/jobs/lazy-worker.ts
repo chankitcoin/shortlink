@@ -78,14 +78,19 @@ export class LazyWorker<T> {
   async close(graceMs = WORKER_SHUTDOWN_GRACE_MS): Promise<void> {
     const worker = this.worker;
     if (worker) {
+      // Redis down: do not wait for in-flight fetches; they can never finish.
+      const force = this.conn?.status !== 'ready';
       const closed = await Promise.race([
-        worker.close().then(
+        worker.close(force).then(
           () => true,
           () => true,
         ),
         new Promise<false>((r) => setTimeout(() => r(false), graceMs).unref()),
       ]);
-      if (!closed) this.log.warn(`${this.queueName} worker did not close in time (Redis down?)`);
+      if (!closed) {
+        this.log.warn(`${this.queueName} worker did not close in time (Redis down?)`);
+        await worker.disconnect().catch(() => undefined);
+      }
     }
     this.conn?.disconnect();
   }
