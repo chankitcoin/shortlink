@@ -17,7 +17,8 @@
     "test": "npm run test --workspaces --if-present",
     "dev:services": "bash scripts/dev-services.sh",
     "dev:stack": "node scripts/dev-stack.mjs",
-    "check:uri": "node scripts/assert-safe-uri.mjs"
+    "check:uri": "node scripts/assert-safe-uri.mjs",
+    "test:e2e": "npm run test:e2e --workspace @shortlink/web --if-present"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

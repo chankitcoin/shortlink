@@ -42,3 +42,75 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # E2E (Playwright). Runs only once apps/web has a playwright.config.ts, so the
+  # skeleton stays green. Frontend adds config + webServer; see docs/E2E.md.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      MONGODB_URI: mongodb://localhost:27017/shortlink_e2e
+      REDIS_URL: redis://localhost:6379
+      NEXT_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - id: has-e2e
+        run: |
+          if [ -f apps/web/playwright.config.ts ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; echo "No playwright config yet, skipping e2e"; fi
+      - uses: actions/setup-node@v4
+        if: steps.has-e2e.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.has-e2e.outputs.run == 'true'
+        run: npm ci
+      - name: Cache Next.js build cache
+        if: steps.has-e2e.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'apps/web/*.config.*') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - name: Cache Playwright browsers
+        if: steps.has-e2e.outputs.run == 'true'
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright browsers
+        if: steps.has-e2e.outputs.run == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Playwright system deps (cache hit)
+        if: steps.has-e2e.outputs.run == 'true' && steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Build
+        if: steps.has-e2e.outputs.run == 'true'
+        run: npm run build
+      - name: Run Playwright
+        if: steps.has-e2e.outputs.run == 'true'
+        run: npm run test:e2e
+      - name: Upload Playwright report
+        if: always() && steps.has-e2e.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
