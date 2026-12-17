@@ -19,4 +19,4 @@ For the frontend (mind):
   - Captcha, DNS, Safe Browsing and mail are fakes. Mail goes to an in-memory mailbox on `127.0.0.1:4101`.
 - **Web:** a production build in `.next-e2e-full` on `127.0.0.1:3101`, which proxies `/api/v1/*` to the API.
 - **Link destinations:** `http://dest.e2e.test/...` is mapped by Chromium to a local page, so no test reaches the internet.
-- **Unmerged features:** steps for features not merged yet run through the API or are skipped with a note. Set `E2E_FEATURES=statsApi,linksUi` (or `all`) to force them on.
+- **Client IP:** auth endpoints allow 10 requests/min per IP, so each test sends its own `X-Forwarded-For` (198.18.0.0/15); the E2E server trusts loopback as a proxy.
