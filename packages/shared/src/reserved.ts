@@ -15,6 +15,17 @@ export const RESERVED_ALIASES = [
   'static',
   'r',
   'health',
+  'auth',
+  'me',
+  'links',
+  'stats',
+  'docs',
+  'assets',
+  'public',
+  'about',
+  'terms',
+  'privacy',
+  'status',
 ] as const;
 
 /**
@@ -35,6 +46,16 @@ export const FORBIDDEN_ALIASES = [
   'help',
   'official',
   'shortlink',
+  'macdev',
+  'www',
+  'mail',
+  'webmail',
+  'root',
+  'administrator',
+  'oauth',
+  'callback',
+  'payment',
+  'wallet',
 ] as const;
 
 /** Random code: base36 (a-z0-9), 7 chars. Retry at most 5 times on collision. */
