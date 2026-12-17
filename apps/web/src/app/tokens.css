@@ -1,0 +1,62 @@
+/* Copied from docs/design/tokens.css (ขวัญ). Keep in sync: test/tokens.test.ts fails when they differ. */
+/* shadcn/ui format: ค่า HSL ไม่มี hsl() ใช้เป็น hsl(var(--primary)); darkMode: 'class' (next-themes) */
+:root {
+  --background: 214 54% 97%;
+  --foreground: 220 68% 14%;
+  --card: 0 0% 100%;
+  --card-foreground: 220 68% 14%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 68% 14%;
+  --primary: 220 71% 25%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 214 50% 95%;
+  --secondary-foreground: 220 68% 14%;
+  --muted: 214 50% 95%;
+  --muted-foreground: 218 24% 38%;
+  --accent: 198 93% 60%;
+  --accent-foreground: 213 77% 10%;
+  --destructive: 0 74% 42%;
+  --border: 215 37% 85%;
+  --input: 218 18% 51%;
+  --ring: 200 98% 39%;
+  --success: 142 72% 29%;
+  --warning: 33 92% 33%;
+  --accent-text: 201 96% 32%;
+  --chart-1: 220 71% 25%;
+  --chart-2: 200 98% 39%;
+  --chart-3: 239 84% 67%;
+  --chart-4: 175 84% 32%;
+  --chart-5: 32 95% 44%;
+  --chart-6: 335 78% 42%;
+  --radius: 10px;
+  --font-sans: 'IBM Plex Sans Thai', 'Noto Sans Thai', system-ui, sans-serif;
+}
+.dark {
+  --background: 222 46% 11%;
+  --foreground: 219 59% 94%;
+  --card: 222 44% 16%;
+  --card-foreground: 219 59% 94%;
+  --popover: 222 44% 16%;
+  --popover-foreground: 219 59% 94%;
+  --primary: 207 100% 74%;
+  --primary-foreground: 214 74% 10%;
+  --secondary: 222 41% 21%;
+  --secondary-foreground: 219 59% 94%;
+  --muted: 222 41% 21%;
+  --muted-foreground: 219 31% 73%;
+  --accent: 198 93% 60%;
+  --accent-foreground: 213 77% 10%;
+  --destructive: 0 94% 82%;
+  --border: 220 25% 55%;
+  --input: 220 25% 55%;
+  --ring: 207 100% 74%;
+  --success: 142 69% 58%;
+  --warning: 43 96% 56%;
+  --accent-text: 207 100% 74%;
+  --chart-1: 207 100% 74%;
+  --chart-2: 230 94% 82%;
+  --chart-3: 171 77% 64%;
+  --chart-4: 46 97% 65%;
+  --chart-5: 327 87% 82%;
+  --chart-6: 142 77% 73%;
+}

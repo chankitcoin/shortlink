@@ -1,6 +1,11 @@
 node_modules
 dist
 .next
+.next-e2e
+playwright-report
+test-results
+**/public/mockServiceWorker.js
+next-env.d.ts
 coverage
 .dev
 package-lock.json

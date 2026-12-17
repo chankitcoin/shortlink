@@ -1,0 +1,87 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Captcha } from '@/components/captcha';
+import { FormField } from '@/components/form-field';
+import { PasswordInput } from '@/components/password-input';
+import { PasswordStrength } from '@/components/password-strength';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { authApi } from '@/lib/api/auth';
+import { ApiError } from '@/lib/api/client';
+import { AuthCard } from './auth-card';
+import { FormError, PENDING_EMAIL_KEY } from './form-error';
+import { registerSchema, type RegisterInput } from './schemas';
+
+export function RegisterForm() {
+  const router = useRouter();
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm<RegisterInput>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: { name: '', email: '', password: '' },
+  });
+
+  const onSubmit = handleSubmit(async (values) => {
+    setError(null);
+    if (!captchaToken) {
+      setError('กรุณายืนยันว่าคุณไม่ใช่บอทก่อนสมัคร');
+      return;
+    }
+    try {
+      await authApi.register({ ...values, captchaToken });
+      sessionStorage.setItem(PENDING_EMAIL_KEY, values.email);
+      router.push('/auth/verify-email');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.messageTh : 'สมัครสมาชิกไม่สำเร็จ');
+      // A Turnstile token is single use: get a fresh one for the next try.
+      setCaptchaToken(null);
+      setCaptchaKey((k) => k + 1);
+    }
+  });
+
+  return (
+    <AuthCard title="สร้างบัญชี" description="ใช้เวลาไม่ถึงนาที">
+      <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <FormField id="name" label="ชื่อ" error={errors.name?.message}>
+          <Input autoComplete="name" {...register('name')} />
+        </FormField>
+        <FormField id="email" label="อีเมล" error={errors.email?.message}>
+          <Input type="email" autoComplete="email" inputMode="email" {...register('email')} />
+        </FormField>
+        <FormField
+          id="password"
+          label="รหัสผ่าน (อย่างน้อย 10 ตัว)"
+          error={errors.password?.message}
+          hint={<PasswordStrength password={watch('password')} />}
+        >
+          <PasswordInput autoComplete="new-password" {...register('password')} />
+        </FormField>
+        <Captcha key={captchaKey} onToken={setCaptchaToken} />
+        <FormError message={error} />
+        <Button type="submit" block disabled={isSubmitting}>
+          {isSubmitting ? 'กำลังสมัคร…' : 'สมัครสมาชิก'}
+        </Button>
+      </form>
+      <p className="mt-4 text-center text-muted-foreground">
+        มีบัญชีแล้ว?{' '}
+        <Link
+          href="/login"
+          className="inline-flex min-h-11 items-center text-accent-text hover:underline"
+        >
+          เข้าสู่ระบบ
+        </Link>
+      </p>
+    </AuthCard>
+  );
+}
