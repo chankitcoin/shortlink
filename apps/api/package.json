@@ -3,10 +3,47 @@
   "private": true,
   "version": "0.1.0",
   "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test --experimental-strip-types test/*.test.ts"
+    "test": "jest --runInBand",
+    "seed": "ts-node -r tsconfig-paths/register src/seed/seed.ts",
+    "seed:memory": "ts-node -r tsconfig-paths/register src/seed/seed.ts --memory"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testRegex": "test/.*\\.test\\.ts$",
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": "tsconfig.json"
+        }
+      ]
+    },
+    "moduleNameMapper": {
+      "^@shortlink/shared$": "<rootDir>/../../packages/shared/src/index.ts"
+    },
+    "testTimeout": 60000
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.14",
+    "@nestjs/core": "^11.2.14",
+    "@nestjs/mongoose": "^11.0.4",
+    "@shortlink/shared": "^0.1.0",
+    "argon2": "^0.45.3",
+    "mongoose": "^8.24.15",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^11.2.14",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.20.8",
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^12.0.0",
+    "ts-jest": "^29.4.15",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0"
   }
 }

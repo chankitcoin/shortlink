@@ -1,0 +1,719 @@
+openapi: 3.1.0
+info:
+  title: Shortlink API
+  version: 1.0.0-draft
+  description: |
+    Draft contract generated from docs/ARCHITECTURE.md §5 and §9 (v1.1).
+    Any change to this contract must be agreed with the Dev Lead first.
+
+    - All errors use `{ "error": { "code": "...", "message": "..." } }` with codes from
+      `packages/shared/src/errors.ts`.
+    - All stats are bucketed by day in Asia/Bangkok; missing days are filled with 0.
+    - Request bodies are validated with whitelist + forbidNonWhitelisted: unknown fields give 400 VALIDATION_ERROR.
+servers:
+  - url: https://short.macdev.online/api/v1
+    description: Production (not deployed yet)
+  - url: http://localhost:4000/api/v1
+    description: Local dev
+
+tags:
+  - name: auth
+    description: Sign-up, login, tokens and password reset
+  - name: me
+    description: Current account
+  - name: links
+    description: Short link management (owner only)
+  - name: stats
+    description: Click statistics (Asia/Bangkok days)
+  - name: redirect
+    description: Public short-code resolution
+  - name: health
+    description: Service health
+
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      security: []
+      tags: [auth]
+      summary: Create an account (email must be verified before creating links)
+      description: |
+        A duplicate email returns the same 201 body as a new account and the existing owner gets
+        an email notice (no account enumeration, §9.1).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, name, captchaToken]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 10, maxLength: 128 }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                captchaToken: { type: string, description: Cloudflare Turnstile token }
+      responses:
+        '201':
+          description: Account created (or email already registered, same body)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/CaptchaFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /auth/verify-email:
+    post:
+      operationId: verifyEmail
+      security: []
+      tags: [auth]
+      summary: Confirm the email address with the token from the email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '204': { description: Verified }
+        '400': { $ref: '#/components/responses/TokenError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/resend-verification:
+    post:
+      operationId: resendVerification
+      security: []
+      tags: [auth]
+      summary: Send the verification email again (always 204)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, captchaToken]
+              properties:
+                email: { type: string, format: email }
+                captchaToken: { type: string }
+      responses:
+        '204': { description: Accepted (same answer whether or not the email exists) }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/CaptchaFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/login:
+    post:
+      operationId: login
+      security: []
+      tags: [auth]
+      summary: Log in. Unverified users can log in (§9.2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Logged in. Sets the refresh cookie.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: INVALID_CREDENTIALS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '423':
+          description: ACCOUNT_LOCKED (5 failures in 15 min per email+IP)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      tags: [auth]
+      summary: Rotate the refresh token and get a new access token
+      description: Reusing a revoked refresh token revokes the whole token family.
+      security: [{ refreshCookie: [] }]
+      responses:
+        '200':
+          description: New access token, new refresh cookie
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/RefreshCookie' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken]
+                properties:
+                  accessToken: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Revoke the current refresh token and clear the cookie
+      security: [{ refreshCookie: [] }]
+      responses:
+        '204': { description: Logged out }
+
+  /auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      security: []
+      tags: [auth]
+      summary: Send a reset email (always 204)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, captchaToken]
+              properties:
+                email: { type: string, format: email }
+                captchaToken: { type: string }
+      responses:
+        '204': { description: Accepted (same answer whether or not the email exists) }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/CaptchaFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/reset-password:
+    post:
+      operationId: resetPassword
+      security: []
+      tags: [auth]
+      summary: Set a new password with the reset token (revokes all refresh tokens)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, newPassword]
+              properties:
+                token: { type: string }
+                newPassword: { type: string, minLength: 10, maxLength: 128 }
+      responses:
+        '204': { description: Password changed }
+        '400': { $ref: '#/components/responses/TokenError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [me]
+      summary: Current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      operationId: deleteMe
+      tags: [me]
+      summary: Delete the account and all its data in every collection
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: INVALID_CREDENTIALS (wrong password)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /links:
+    post:
+      operationId: createLink
+      tags: [links]
+      summary: Create a short link
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [originalUrl]
+              properties:
+                originalUrl:
+                  { type: string, format: uri, maxLength: 2048, description: http/https only }
+                alias:
+                  type: string
+                  description: Lower-cased before checking. 3-32 chars, not starting/ending with - or _.
+                  pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{1,30}[A-Za-z0-9]$'
+                title: { type: string, maxLength: 200 }
+      responses:
+        '201':
+          description: Created. Safe Browsing unreachable gives status=flagged until the re-check job runs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link]
+                properties:
+                  link: { $ref: '#/components/schemas/Link' }
+        '400':
+          description: VALIDATION_ERROR, URL_INVALID, URL_UNSAFE, URL_PRIVATE_NETWORK, URL_SELF_REFERENCE, ALIAS_RESERVED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: EMAIL_NOT_VERIFIED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: ALIAS_TAKEN (includes codes of deleted links, they are never reused)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    get:
+      operationId: listLinks
+      tags: [links]
+      summary: List my links (deleted links are not listed)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - {
+            name: q,
+            in: query,
+            schema: { type: string, maxLength: 200 },
+            description: Full-text search in title and URL,
+          }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/LinkStatus' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - name: limit
+          in: query
+          description: More than 100 gives 400 VALIDATION_ERROR (no silent clamp, §9.6)
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema:
+            {
+              type: string,
+              enum: ['-createdAt', 'createdAt', '-clickCount', 'clickCount'],
+              default: '-createdAt',
+            }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Link' } }
+                  total: { type: integer }
+                  page: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /links/{id}:
+    parameters:
+      - $ref: '#/components/parameters/LinkId'
+    get:
+      operationId: getLink
+      tags: [links]
+      summary: Get one of my links
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link]
+                properties:
+                  link: { $ref: '#/components/schemas/Link' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateLink
+      tags: [links]
+      summary: Update a link (new URL is checked again). Code/alias cannot change.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                originalUrl: { type: string, format: uri, maxLength: 2048 }
+                title: { type: string, maxLength: 200 }
+                isActive: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link]
+                properties:
+                  link: { $ref: '#/components/schemas/Link' }
+        '400':
+          description: VALIDATION_ERROR or URL_* errors
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteLink
+      tags: [links]
+      summary: Soft-delete a link (redirect answers 404, the code is never reused, cache is purged)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /links/{id}/qr:
+    parameters:
+      - $ref: '#/components/parameters/LinkId'
+    get:
+      operationId: getLinkQr
+      tags: [links]
+      summary: QR code of the short URL
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: format, in: query, schema: { type: string, enum: [png, svg], default: png } }
+      responses:
+        '200':
+          description: Image
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/svg+xml:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /links/{id}/stats:
+    parameters:
+      - $ref: '#/components/parameters/LinkId'
+    get:
+      operationId: getLinkStats
+      tags: [stats]
+      summary: Stats of one link. Ranges over 90 days are served from daily rollups.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkStats' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /stats/overview:
+    get:
+      operationId: getStatsOverview
+      tags: [stats]
+      summary: Dashboard overview for the current user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [totalClicks, totalLinks, series, topLinks]
+                properties:
+                  totalClicks: { type: integer }
+                  totalLinks: { type: integer }
+                  series: { $ref: '#/components/schemas/Series' }
+                  topLinks:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, code, title, clicks]
+                      properties:
+                        id: { type: string }
+                        code: { type: string }
+                        title: { type: string }
+                        clicks: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /r/{code}:
+    get:
+      operationId: resolveCode
+      security: []
+      tags: [redirect]
+      summary: Resolve a short code (case-insensitive)
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string, maxLength: 32 } }
+      responses:
+        '302':
+          description: Redirect to the original URL
+          headers:
+            Location: { schema: { type: string, format: uri } }
+        '200':
+          description: status=flagged. Warning page (HTML); the user must confirm before continuing.
+          content:
+            text/html:
+              schema: { type: string }
+        '404':
+          description: Unknown or deleted code
+          content:
+            text/html:
+              schema: { type: string }
+        '410':
+          description: Link disabled (isActive=false) or blocked as unsafe (status=blocked); HTML page says which
+          content:
+            text/html:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /health:
+    get:
+      operationId: getHealth
+      security: []
+      tags: [health]
+      summary: Liveness and dependency status
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, mongo, redis]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  mongo: { type: string, enum: [up, down] }
+                  redis: { type: string, enum: [up, down] }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token, 15 minutes, kept in memory by the web app
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: httpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; 30 days; rotated on every use
+
+  headers:
+    RefreshCookie:
+      description: 'refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; Max-Age=2592000'
+      schema: { type: string }
+
+  parameters:
+    LinkId:
+      name: id
+      in: path
+      required: true
+      description: Link id. Ids of other users' links answer 404 (no existence leak).
+      schema: { type: string, pattern: '^[0-9a-f]{24}$' }
+    From:
+      name: from
+      in: query
+      required: true
+      description: First day, inclusive, Asia/Bangkok calendar date
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      required: true
+      description: Last day, inclusive, Asia/Bangkok calendar date
+      schema: { type: string, format: date }
+
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - EMAIL_NOT_VERIFIED
+        - INVALID_CREDENTIALS
+        - ACCOUNT_LOCKED
+        - CAPTCHA_FAILED
+        - TOKEN_INVALID
+        - TOKEN_EXPIRED
+        - NOT_FOUND
+        - ALIAS_TAKEN
+        - ALIAS_RESERVED
+        - URL_INVALID
+        - URL_UNSAFE
+        - URL_PRIVATE_NETWORK
+        - URL_SELF_REFERENCE
+        - RATE_LIMITED
+        - SERVICE_UNAVAILABLE
+        - INTERNAL_ERROR
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message: { type: string }
+    User:
+      type: object
+      required: [id, email, name, role, emailVerified, createdAt]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [user, admin] }
+        emailVerified: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AuthResponse:
+      type: object
+      required: [accessToken, user]
+      properties:
+        accessToken: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+    LinkStatus:
+      type: string
+      enum: [ok, flagged, blocked]
+    Link:
+      type: object
+      required:
+        [id, code, shortUrl, originalUrl, title, isActive, status, clickCount, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        code: { type: string, description: Always lower-case }
+        shortUrl: { type: string, format: uri, examples: ['https://short.macdev.online/dec-promo'] }
+        originalUrl: { type: string, format: uri }
+        title: { type: string }
+        isActive: { type: boolean }
+        status: { $ref: '#/components/schemas/LinkStatus' }
+        clickCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Series:
+      type: array
+      description: One entry per day in the range, zero-filled
+      items:
+        type: object
+        required: [date, clicks]
+        properties:
+          date: { type: string, format: date }
+          clicks: { type: integer }
+    Breakdown:
+      type: array
+      items:
+        type: object
+        required: [key, count]
+        properties:
+          key: { type: string }
+          count: { type: integer }
+    LinkStats:
+      type: object
+      required: [series, byCountry, byDevice, byBrowser, byReferrer]
+      properties:
+        series: { $ref: '#/components/schemas/Series' }
+        byCountry: { $ref: '#/components/schemas/Breakdown' }
+        byDevice: { $ref: '#/components/schemas/Breakdown' }
+        byBrowser: { $ref: '#/components/schemas/Breakdown' }
+        byReferrer: { $ref: '#/components/schemas/Breakdown' }
+
+  responses:
+    ValidationError:
+      description: VALIDATION_ERROR
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: UNAUTHORIZED (missing/expired access token or refresh cookie)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: NOT_FOUND
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TokenError:
+      description: TOKEN_INVALID or TOKEN_EXPIRED
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    CaptchaFailed:
+      description: CAPTCHA_FAILED
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: RATE_LIMITED
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: SERVICE_UNAVAILABLE (e.g. Redis down for auth/link creation, fail-closed §9.8)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

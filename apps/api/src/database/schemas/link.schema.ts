@@ -1,0 +1,72 @@
+import '../mongoose.config';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+import { ownerScopePlugin } from '../owner-scope.plugin';
+import { ALIAS_REGEX, isReservedAlias, MAX_URL_LENGTH } from '@shortlink/shared';
+
+export type LinkStatus = 'ok' | 'flagged' | 'blocked';
+export type LinkDocument = HydratedDocument<Link>;
+
+@Schema({ collection: 'links', timestamps: true })
+export class Link {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, immutable: true })
+  userId!: Types.ObjectId;
+
+  /**
+   * Random base36 (7 chars) or a custom alias. Always lower-case (ARCHITECTURE §9.3).
+   * Unique across ALL links including soft-deleted ones, so a deleted code is never reused.
+   */
+  @Prop({
+    required: true,
+    trim: true,
+    lowercase: true,
+    immutable: true,
+    validate: [
+      { validator: (v: string) => ALIAS_REGEX.test(v), message: 'invalid code format' },
+      { validator: (v: string) => !isReservedAlias(v), message: 'code is reserved' },
+    ],
+  })
+  code!: string;
+
+  @Prop({
+    required: true,
+    maxlength: MAX_URL_LENGTH,
+    validate: {
+      validator: (v: string) => /^https?:\/\//i.test(v),
+      message: 'only http/https URLs',
+    },
+  })
+  originalUrl!: string;
+
+  @Prop({ trim: true, maxlength: 200, default: '' })
+  title!: string;
+
+  @Prop({ default: true })
+  isActive!: boolean;
+
+  @Prop({ type: String, enum: ['ok', 'flagged', 'blocked'], default: 'ok' })
+  status!: LinkStatus;
+
+  @Prop({ default: 0, min: 0 })
+  clickCount!: number;
+
+  /** Nice-to-have: link expiry. Not a TTL index, expired links stay for the owner to see. */
+  @Prop({ type: Date, default: null })
+  expiresAt!: Date | null;
+
+  /** Soft delete (ARCHITECTURE §9.4): redirect answers 404, the code stays taken. */
+  @Prop({ type: Date, default: null })
+  deletedAt!: Date | null;
+
+  createdAt!: Date;
+  updatedAt!: Date;
+}
+
+export const LinkSchema = SchemaFactory.createForClass(Link);
+LinkSchema.index({ code: 1 }, { unique: true });
+LinkSchema.index({ userId: 1, deletedAt: 1, createdAt: -1 });
+LinkSchema.index(
+  { title: 'text', originalUrl: 'text' },
+  { name: 'links_text_search', weights: { title: 3, originalUrl: 1 } },
+);
+LinkSchema.plugin(ownerScopePlugin, { ownerPath: 'userId' });
