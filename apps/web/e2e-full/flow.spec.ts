@@ -1,11 +1,10 @@
 import { captchaSolved, expect, login, test } from '../e2e/fixtures';
-import { FEATURES, PASSWORD, apiToken, bearer, mailLink, newEmail, ownClientIp } from './helpers';
+import { PASSWORD, apiToken, bearer, mailLink, newEmail, ownClientIp } from './helpers';
 
 /**
  * E2E-FLOW-01 (test plan §11): sign up → verify email → log in → create a link → redirect
  * → click is counted → link stats. Real web + real API; only captcha, DNS, Safe Browsing and
- * the mailbox are fakes. Steps whose UI/API is not merged yet use the API or are skipped with a
- * note (see FEATURES), and switch over by themselves once the code lands.
+ * the mailbox are fakes. The API is only used to look up ids and to check numbers behind the UI.
  */
 
 /** Served by the E2E server (see playwright.fullstack.config.ts host-resolver-rules). */
@@ -47,29 +46,15 @@ test('E2E-FLOW-01 sign up → link → redirect → stats', async ({ page, reque
   let link: { id: string; code: string; shortUrl: string };
   let token = '';
   await test.step('create a link', async () => {
-    // Setup and checks without UI use their own API session (see apiToken).
+    // Lookups and checks behind the UI use their own API session (see apiToken).
     token = await apiToken(request, { email, password: PASSWORD });
-    if (FEATURES.linksUi) {
-      // Mind's links page: fill in the URL and create (labels follow the mockup).
-      await page.goto('/app/links');
-      await page
-        .getByRole('button', { name: /สร้างลิงก์/ })
-        .first()
-        .click();
-      await page.getByLabel(/URL|ลิงก์ปลายทาง/).fill(DEST);
-      await page.getByRole('button', { name: /^สร้าง/ }).last().click();
-      await expect(page.getByText(DEST).first()).toBeVisible();
-    } else {
-      test.info().annotations.push({
-        type: 'interim',
-        description: 'หน้า /app/links ยังเป็น ComingSoon: สร้างลิงก์ผ่าน API',
-      });
-      const res = await request.post('/api/v1/links', {
-        headers: bearer(token),
-        data: { originalUrl: DEST },
-      });
-      expect(res.status(), await res.text()).toBe(201);
-    }
+    await page.goto('/app/links');
+    await page.getByRole('button', { name: 'สร้างลิงก์ใหม่' }).click();
+    const dialog = page.getByRole('dialog', { name: 'สร้างลิงก์ใหม่' });
+    await dialog.getByLabel('ลิงก์ปลายทาง').fill(DEST);
+    await dialog.getByRole('button', { name: 'สร้างลิงก์' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId('links-notice')).toContainText(/สร้างลิงก์ \S+ แล้ว/);
     const list = await request.get('/api/v1/links', {
       headers: bearer(token),
     });
@@ -102,15 +87,11 @@ test('E2E-FLOW-01 sign up → link → redirect → stats', async ({ page, reque
   });
 
   await test.step('link stats show the click', async () => {
-    if (!FEATURES.statsApi) {
-      // Not test.skip(): that would mark the steps above as skipped too.
-      test.info().annotations.push({
-        type: 'pending',
-        description: 'GET /links/:id/stats ยังไม่ merge (ภูมิ, ระยะ 3): ข้ามขั้นนี้',
-      });
-      return;
-    }
-    const res = await request.get(`/api/v1/links/${link.id}/stats`, {
+    // from/to are required (ARCHITECTURE §5): Asia/Bangkok days, yesterday..today covers midnight.
+    const day = (ms: number) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(ms));
+    const range = `from=${day(Date.now() - 86_400_000)}&to=${day(Date.now())}`;
+    const res = await request.get(`/api/v1/links/${link.id}/stats?${range}`, {
       headers: bearer(token),
     });
     expect(res.status(), await res.text()).toBe(200);
@@ -124,5 +105,22 @@ test('E2E-FLOW-01 sign up → link → redirect → stats', async ({ page, reque
       ).toBe(1);
     }
     expect(stats.byCountry).toEqual([{ key: 'ZZ', count: 1 }]);
+  });
+
+  await test.step('link page shows the click and the stats', async () => {
+    await page.goto(`/app/links/${link.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: link.code })).toBeVisible();
+    await expect(page.getByTestId('short-url')).toHaveText(link.shortUrl);
+    const total = page
+      .locator('dt', { hasText: 'คลิกทั้งหมด' })
+      .locator('xpath=following-sibling::dd');
+    await expect(total).toHaveText('1');
+    const stats = page.getByRole('region', { name: 'สถิติของลิงก์' });
+    const country = stats
+      .locator('div', { has: page.getByRole('heading', { name: 'ประเทศ' }) })
+      .last();
+    await expect(country.getByRole('listitem')).toHaveCount(1);
+    await expect(country.getByRole('listitem')).toContainText('ไม่ทราบ');
+    await expect(country.getByRole('listitem')).toContainText('100%');
   });
 });

@@ -597,10 +597,8 @@ flowchart LR
   - API ใช้ mongodb-memory-server + redis-memory-server (ใน CI ใช้ Redis service) ไม่ใช้ MongoDB ของ OpenBot
   - ของปลอม: captcha, DNS, Safe Browsing, กล่องเมลใน memory
   - ปลายทางของลิงก์ `http://dest.e2e.test` ถูก map เข้าหน้าในเครื่อง ไม่ออกอินเทอร์เน็ต
-- ขั้นที่ฟีเจอร์ยังไม่ merge จะเปลี่ยนเองเมื่อโค้ดเข้า main:
-  - สร้างลิงก์: ใช้ API ด้วย session ของ browser ไปก่อน จนกว่า `/app/links` จะไม่ใช่ ComingSoon แล้วจึงใช้ UI
-  - สถิติ: ข้ามพร้อมหมายเหตุ จนกว่าจะมี route `:id/stats` ใน API
-  - บังคับให้ขั้นเหล่านี้รันด้วย `E2E_FEATURES=statsApi,linksUi` หรือ `all`
+- E2E-FLOW-01 ใช้ UI จริงทุกขั้นแล้ว (main fa9148e): สร้างลิงก์ผ่าน dialog ในหน้า `/app/links` แล้วเปิดหน้ารายละเอียดลิงก์ ตรวจยอดคลิก 1 และสถิติประเทศ "ไม่ทราบ" 100% ส่วน API ใช้แค่หา id และเทียบตัวเลข (stats ต้องส่ง `from`/`to` ตาม ARCHITECTURE §5)
+- ยังเปิด redirect ผ่าน `/api/v1/r/:code`: จะเปลี่ยนไปเปิด `shortUrl` จริงเมื่อ Next rewrite `/:code` ของภูมิเข้า main (§11.7 ข้อ 1)
 - **E2E-11 (ใหม่, P1, บัค ตามคำตอบ §11.7 ข้อ 3):** เปิด 2 แท็บแล้ว reload พร้อมกัน ทั้งคู่ refresh ด้วย cookie เดียวกัน **คาดว่าทั้ง 2 แท็บยังล็อกอินอยู่** (server มี grace window 10 วินาที: token ใบเดิมที่เพิ่ง rotate ถูกใช้ซ้ำภายใน 10 วินาที ได้ token ใหม่ใน family เดิม ไม่ revoke) **อัตโนมัติแล้ว:** `apps/web/e2e-full/session-tabs.spec.ts` (กั้น refresh 2 คำขอให้ถือ cookie ใบเดียวกันจริงก่อนปล่อย)
 - **E2E-11b (ใหม่, P1):** ใช้ refresh token ใบเดิมซ้ำ **หลัง** rotate เกิน 10 วินาที ต้องได้ 401 และ revoke ทั้ง family (ผู้ใช้หลุดทุกแท็บ) เหมือนเดิม **อัตโนมัติแล้ว:** ใน spec เดียวกัน (รอจริง 11 วินาที แล้วใส่ cookie ใบเก่ากลับ แท็บที่ถือ token ใหม่ล่าสุดก็ต้องหลุดด้วย)
 - หมายเหตุ E2E full-stack: endpoint auth จำกัด 10 ครั้ง/นาที/IP และทุก test มาจาก 127.0.0.1 จึงให้แต่ละ test ใช้ IP ของตัวเองผ่าน `X-Forwarded-For` (ช่วง 198.18.0.0/15, server ของ E2E เชื่อ proxy จาก loopback)
