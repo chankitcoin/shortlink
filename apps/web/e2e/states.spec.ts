@@ -112,6 +112,8 @@ test.describe('error and loading states', () => {
     await main.getByRole('button', { name: 'QR Code ของ promo' }).click();
     const dialog = page.getByTestId('qr-dialog');
     await expect(dialog.getByRole('status')).toContainText('กำลังโหลด QR Code');
+    const downloads = dialog.getByRole('button', { name: /ดาวน์โหลด QR Code/ });
+    await expect(downloads).toHaveCount(0);
     await shot(page, info, '08-qr-loading');
     await expect(dialog.getByRole('img', { name: /QR/ })).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('Escape');
@@ -119,11 +121,17 @@ test.describe('error and loading states', () => {
     await setFaults(page, [{ path: '^/links/[^/]+/qr$', status: 500 }]);
     await main.getByRole('button', { name: 'QR Code ของ promo' }).click();
     await expect(dialog.getByRole('button', { name: 'ลองใหม่' })).toBeVisible();
+    await expect(dialog.getByTestId('qr-error')).toContainText('เกิดข้อผิดพลาดในระบบ');
+    // Nothing to download while the QR failed: only the error and "ลองใหม่".
+    await expect(downloads).toHaveCount(0);
     await shot(page, info, '09-qr-error');
 
     await setFaults(page, []);
     await dialog.getByRole('button', { name: 'ลองใหม่' }).click();
     await expect(dialog.getByRole('img', { name: /QR/ })).toBeVisible();
+    await expect(downloads).toHaveCount(2);
+    await expect(dialog.getByRole('button', { name: 'ดาวน์โหลด QR Code แบบ PNG' })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'ดาวน์โหลด QR Code แบบ SVG' })).toBeEnabled();
   });
 });
 

@@ -22,7 +22,7 @@ import { CopyButton } from './copy-button';
 import { DeleteLinkDialog } from './delete-link-dialog';
 import { EditLinkDialog } from './link-form-dialog';
 import { LinkStatusBadge, linkStatusView } from './link-status';
-import { QrDownloadButtons, QrImage } from './qr-dialog';
+import { QrPanel } from './qr-dialog';
 
 const backLink = (
   <NextLink
@@ -146,8 +146,7 @@ export function LinkDetail() {
         </Card>
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold">QR Code</h2>
-          <QrImage link={data} />
-          <QrDownloadButtons link={data} />
+          <QrPanel link={data} />
         </Card>
       </div>
 
