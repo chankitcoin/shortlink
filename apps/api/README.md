@@ -64,6 +64,7 @@ about 3,800 clicks over the last 30 days, matching `links.clickCount` and `linkD
 - Safe Browsing (`SafeBrowsingClient`): unsafe → `URL_UNSAFE`; no answer → saved as `status=flagged` with
   `safetyCheckPending`, settled later by `LinkSafetyRecheckService.run()` (needs a scheduler). Without
   `SAFE_BROWSING_API_KEY` (dev/test only) every URL counts as safe; production refuses to boot without it.
-- Limits: 30 creates/hour and 100/day per user, Redis down → 503.
+- Limits: 30 new URLs/hour and 100/day per user, shared by create and `PATCH originalUrl` (title/isActive
+  edits are free). Redis down → 503.
 - Cache: create, every PATCH, DELETE, re-check verdicts and account deletion drop `link:{code}`.
 - `GET /links/:id/qr?format=png|svg` (default png) encodes the short URL only.
