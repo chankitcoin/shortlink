@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 const port = Number(process.env.E2E_PORT ?? 3100);
 // PW_CHANNEL=chrome uses the installed Google Chrome instead of the bundled Chromium.
 const channel = process.env.PW_CHANNEL || undefined;
+// Fake API for the /:code rewrite checks (e2e/redirect-rewrite.spec.ts). Browser API calls stay on MSW.
+const fakeApiPort = Number(process.env.E2E_FAKE_API_PORT ?? 3199);
 
 export default defineConfig({
   testDir: './e2e',
@@ -36,16 +38,26 @@ export default defineConfig({
     },
     { name: 'shots', use: { channel }, grep: /@screenshots/ },
   ],
-  webServer: {
-    // Production build (faster and steadier than dev), API mocked by MSW, Turnstile test key.
-    command: `npx next build && npx next start -p ${port}`,
-    url: `http://127.0.0.1:${port}/login`,
-    timeout: 300_000,
-    reuseExistingServer: !process.env.CI,
-    env: {
-      NEXT_PUBLIC_API_MOCKING: 'enabled',
-      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA', // Cloudflare's public test key
-      NEXT_DIST_DIR: '.next-e2e',
+  webServer: [
+    {
+      command: 'node e2e/fake-api.mjs',
+      url: `http://127.0.0.1:${fakeApiPort}/health`,
+      reuseExistingServer: !process.env.CI,
+      env: { FAKE_API_PORT: String(fakeApiPort) },
     },
-  },
+    {
+      // Production build (faster and steadier than dev), API mocked by MSW, Turnstile test key.
+      // API_URL is read at build time and turns on the /api/v1 + /:code rewrites.
+      command: `npx next build && npx next start -p ${port}`,
+      url: `http://127.0.0.1:${port}/login`,
+      timeout: 300_000,
+      reuseExistingServer: !process.env.CI,
+      env: {
+        NEXT_PUBLIC_API_MOCKING: 'enabled',
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA', // Cloudflare's public test key
+        NEXT_DIST_DIR: '.next-e2e',
+        API_URL: `http://127.0.0.1:${fakeApiPort}`,
+      },
+    },
+  ],
 });
