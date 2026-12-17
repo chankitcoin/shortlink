@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, SortOrder, Types } from 'mongoose';
 import { normalizeCode } from '@shortlink/shared';
 import { OwnedRepository, OwnerId } from '../owned.repository';
 import { trusted } from '../mongoose.config';
 import { systemScope } from '../owner-scope.plugin';
-import { Link } from '../schemas/link.schema';
+import { Link, LinkStatus } from '../schemas/link.schema';
+
+export const LINK_SORTS = ['-createdAt', 'createdAt', '-clickCount', 'clickCount'] as const;
+export type LinkSort = (typeof LINK_SORTS)[number];
+export type LinkRow = Link & { _id: Types.ObjectId };
 
 @Injectable()
 export class LinksRepository extends OwnedRepository<Link> {
@@ -15,17 +19,23 @@ export class LinksRepository extends OwnedRepository<Link> {
     super(model);
   }
 
-  /** Owner's links, optional full-text search and status filter, newest first. */
-  async list(userId: OwnerId, opts: { q?: string; status?: string; page: number; limit: number }) {
+  /** Owner's links, optional full-text search and status filter. `_id` breaks ties so pages never overlap. */
+  async list(
+    userId: OwnerId,
+    opts: { q?: string; status?: LinkStatus; page: number; limit: number; sort?: LinkSort },
+  ) {
     const filter: Record<string, unknown> = {};
     if (opts.q) filter.$text = trusted({ $search: String(opts.q) });
     if (opts.status) filter.status = String(opts.status);
+    const sort = opts.sort ?? '-createdAt';
+    const dir: SortOrder = sort.startsWith('-') ? -1 : 1;
+    const field = sort.replace(/^-/, '');
     const [items, total] = await Promise.all([
       this.find(userId, filter, {
-        sort: { createdAt: -1 },
+        sort: { [field]: dir, _id: dir },
         skip: (opts.page - 1) * opts.limit,
         limit: opts.limit,
-      }),
+      }) as Promise<LinkRow[]>,
       this.count(userId, filter),
     ]);
     return { items, total, page: opts.page };
@@ -54,5 +64,35 @@ export class LinksRepository extends OwnedRepository<Link> {
   async codeExists(code: string): Promise<boolean> {
     const hit = await systemScope(this.model.exists({ code: normalizeCode(String(code)) }));
     return hit !== null;
+  }
+
+  /** Re-check job only (cross-user): links still waiting for a Safe Browsing answer. */
+  findSafetyPending(limit: number): Promise<LinkRow[]> {
+    return systemScope(
+      this.model
+        .find({ safetyCheckPending: true, deletedAt: null })
+        .sort({ updatedAt: 1 })
+        .limit(limit),
+    )
+      .lean<LinkRow[]>()
+      .exec();
+  }
+
+  /**
+   * Re-check job only: store the verdict, unless the URL changed meanwhile (`originalUrl` must
+   * still be the one that was checked). Returns false when nothing was updated.
+   */
+  async setSafetyVerdict(
+    id: Types.ObjectId,
+    checkedUrl: string,
+    status: LinkStatus,
+  ): Promise<boolean> {
+    const res = await systemScope(
+      this.model.updateOne(
+        { _id: id, originalUrl: checkedUrl, status: 'flagged', safetyCheckPending: true },
+        { $set: { status, safetyCheckPending: false } },
+      ),
+    ).exec();
+    return res.modifiedCount === 1;
   }
 }

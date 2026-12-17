@@ -322,7 +322,10 @@ paths:
                 properties:
                   link: { $ref: '#/components/schemas/Link' }
         '400':
-          description: VALIDATION_ERROR, URL_INVALID, URL_UNSAFE, URL_PRIVATE_NETWORK, URL_SELF_REFERENCE, ALIAS_RESERVED
+          description: >-
+            VALIDATION_ERROR (bad alias format, unknown fields), URL_INVALID (scheme, credentials in the URL,
+            domain does not exist), URL_UNSAFE (blocklist or Safe Browsing), URL_PRIVATE_NETWORK (IP or DNS answer
+            is not public), URL_SELF_REFERENCE, ALIAS_RESERVED
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -337,8 +340,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-        '429': { $ref: '#/components/responses/RateLimited' }
-        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: Rate-limit store or DNS unavailable (fail-closed, §9.8)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     get:
       operationId: listLinks
       tags: [links]
@@ -428,12 +436,15 @@ paths:
                 properties:
                   link: { $ref: '#/components/schemas/Link' }
         '400':
-          description: VALIDATION_ERROR or URL_* errors
+          description: >-
+            VALIDATION_ERROR (also for an empty body or code/userId/status/clickCount) or URL_* errors.
+            A blocked link stays blocked after a URL change.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     delete:
       operationId: deleteLink
       tags: [links]
@@ -462,6 +473,7 @@ paths:
               schema: { type: string, format: binary }
             image/svg+xml:
               schema: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 

@@ -1,4 +1,5 @@
 import { ConfigError, loadConfig, TURNSTILE_TEST_SECRET_PASS } from '../src/config/app-config';
+import { JwtService } from '@nestjs/jwt';
 import { CAPTCHA_OK, PASSWORD, startApp, TestApp } from './app-helpers';
 
 const secrets = {
@@ -20,6 +21,7 @@ describe('config guards (SEC-CAP-03)', () => {
       APP_URL: 'https://short.example',
       API_URL: 'https://short.example',
       MAIL_PROVIDER: 'console',
+      SAFE_BROWSING_API_KEY: 'test-key-not-real',
     };
     expect(() => loadConfig({ ...prod, TURNSTILE_SECRET: TURNSTILE_TEST_SECRET_PASS })).toThrow(
       /test key/,
@@ -34,7 +36,20 @@ describe('config guards (SEC-CAP-03)', () => {
     expect(() =>
       loadConfig({ ...prod, TURNSTILE_SECRET: 'real-secret', APP_URL: undefined }),
     ).toThrow(/APP_URL/);
+    expect(() =>
+      loadConfig({ ...prod, TURNSTILE_SECRET: 'real-secret', SAFE_BROWSING_API_KEY: '' }),
+    ).toThrow(/SAFE_BROWSING_API_KEY/);
     expect(loadConfig({ ...prod, TURNSTILE_SECRET: 'real-secret' }).isProduction).toBe(true);
+  });
+
+  it('URL_BLOCKLIST is normalised (case, dots, IDN) and junk fails the boot', () => {
+    expect(
+      loadConfig({ ...secrets, URL_BLOCKLIST: ' Bad.Example , .evil.example., bücher.test' })
+        .urlBlocklist,
+    ).toEqual(['bad.example', 'evil.example', 'xn--bcher-kva.test']);
+    for (const junk of ['https://x.example', 'a/b', 'localhost', 'user@x.example']) {
+      expect(() => loadConfig({ ...secrets, URL_BLOCKLIST: junk })).toThrow(ConfigError);
+    }
   });
 
   it('trust proxy is off unless configured', () => {
@@ -87,5 +102,36 @@ describe('Redis down: auth is fail-closed (§9.8)', () => {
     });
     expect(Date.now() - started).toBeLessThan(3000);
     expect(await t.db.m.User.countDocuments({})).toBe(0);
+  });
+});
+
+describe('Redis down: link creation is fail-closed (§9.8)', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await startApp({ redisDown: true });
+  });
+  afterAll(async () => t?.close());
+
+  it('POST /links → 503 quickly and no link is written; reading still works', async () => {
+    // Login needs Redis, so the user and token are made directly.
+    const user = await t.db.m.User.create({
+      email: 'down@example.test',
+      name: 'Down',
+      passwordHash: 'x',
+      emailVerified: true,
+    });
+    const token = await t.app.get(JwtService).signAsync({ sub: String(user._id), typ: 'access' });
+    const started = Date.now();
+    const res = await t.http
+      .post('/api/v1/links')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ originalUrl: 'https://example.com/' });
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(await t.db.m.Link.countDocuments({ userId: user._id })).toBe(0);
+
+    const list = await t.http.get('/api/v1/links').set('Authorization', `Bearer ${token}`);
+    expect(list.status).toBe(200);
   });
 });

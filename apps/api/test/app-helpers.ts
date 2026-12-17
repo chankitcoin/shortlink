@@ -13,6 +13,8 @@ import { AppConfig, loadConfig } from '../src/config/app-config';
 import { CaptchaVerifier } from '../src/captcha/captcha';
 import { InMemoryMailService } from '../src/mail/mail.service';
 import { REDIS } from '../src/redis/redis.tokens';
+import { DnsNotFoundError, DnsResolver } from '../src/links/url-safety/dns-resolver';
+import { SafeBrowsingClient, SafetyVerdict } from '../src/links/url-safety/safe-browsing';
 import { startTestDb, TestDb } from './helpers';
 
 export const CAPTCHA_OK = 'captcha-ok';
@@ -22,6 +24,38 @@ export const APP_URL = 'https://short.test';
 export class FakeCaptcha extends CaptchaVerifier {
   async verify(token: string): Promise<boolean> {
     return token === CAPTCHA_OK;
+  }
+}
+
+export const PUBLIC_IP = '93.184.216.34';
+
+/**
+ * Fake DNS: `records` wins, `*.nxdomain.test` does not exist, hosts in `failing` time out,
+ * everything else resolves to a public address. Records every lookup in `calls`.
+ */
+export class FakeDns extends DnsResolver {
+  records = new Map<string, string[]>();
+  failing = new Set<string>();
+  calls: string[] = [];
+
+  async resolve(host: string): Promise<string[]> {
+    this.calls.push(host);
+    if (this.failing.has(host)) throw new Error('DNS lookup timed out');
+    const hit = this.records.get(host);
+    if (hit) return hit;
+    if (host.endsWith('.nxdomain.test')) throw new DnsNotFoundError(host);
+    return [PUBLIC_IP];
+  }
+}
+
+/** Fake Safe Browsing: verdict by host name, default 'safe'. Never calls Google. */
+export class FakeSafeBrowsing extends SafeBrowsingClient {
+  verdicts = new Map<string, SafetyVerdict>();
+  calls: string[] = [];
+
+  async check(url: string): Promise<SafetyVerdict> {
+    this.calls.push(url);
+    return this.verdicts.get(new URL(url).hostname) ?? 'safe';
   }
 }
 
@@ -58,6 +92,8 @@ export interface TestApp {
   redis: Redis;
   mail: InMemoryMailService;
   config: AppConfig;
+  dns: FakeDns;
+  safeBrowsing: FakeSafeBrowsing;
   close(): Promise<void>;
 }
 
@@ -81,10 +117,16 @@ export async function startApp(
   process.env.REDIS_URL = redisUrl;
 
   // Tests trust X-Forwarded-For from loopback so each case can act as its own client IP.
-  const config = testConfig({ trustProxy: 'loopback', ...opts.config });
+  const config = testConfig({ trustProxy: 'loopback', urlBlocklist: ['bad.test'], ...opts.config });
+  const dns = new FakeDns();
+  const safeBrowsing = new FakeSafeBrowsing();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config)] })
     .overrideProvider(CaptchaVerifier)
     .useClass(FakeCaptcha)
+    .overrideProvider(DnsResolver)
+    .useValue(dns)
+    .overrideProvider(SafeBrowsingClient)
+    .useValue(safeBrowsing)
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({
     bodyParser: false,
@@ -103,6 +145,8 @@ export async function startApp(
     redis,
     mail: app.get(InMemoryMailService),
     config,
+    dns,
+    safeBrowsing,
     async close() {
       await app.close();
       await db.stop();

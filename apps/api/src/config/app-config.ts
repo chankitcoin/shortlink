@@ -22,6 +22,10 @@ export interface AppConfig {
   ipHashSecret: string;
   turnstileSecret: string;
   mailProvider: 'console' | 'memory';
+  /** Google Safe Browsing v4 key. null (dev/test only) = no real lookup, every URL counts as safe. */
+  safeBrowsingApiKey: string | null;
+  /** Extra blocked domains (subdomains included), from URL_BLOCKLIST, normalised to ASCII lower-case. */
+  urlBlocklist: string[];
   /** Express `trust proxy` value. false = use the socket address (no X-Forwarded-For). */
   trustProxy: boolean | number | string;
 }
@@ -55,6 +59,29 @@ function trustProxy(raw: string | undefined): AppConfig['trustProxy'] {
   return raw; // e.g. "loopback" or a CIDR list
 }
 
+/** "Bad.test, .evil.test., xn--..." → ['bad.test', 'evil.test', ...]. Invalid entries fail the boot. */
+export function parseBlocklist(raw: string | undefined): string[] {
+  if (!raw) return [];
+  const out = new Set<string>();
+  for (const part of raw.split(',')) {
+    const entry = part.trim().replace(/^\.+|\.+$/g, '');
+    if (!entry) continue;
+    let host = '';
+    if (!/[/\\:@?#\s]/.test(entry)) {
+      try {
+        host = new URL(`http://${entry}`).hostname;
+      } catch {
+        host = '';
+      }
+    }
+    if (!host || !host.includes('.')) {
+      throw new ConfigError(`URL_BLOCKLIST entry "${entry}" is not a domain`);
+    }
+    out.add(host);
+  }
+  return [...out];
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = env.NODE_ENV || 'development';
   const isProduction = nodeEnv === 'production';
@@ -82,6 +109,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new ConfigError('MAIL_PROVIDER=memory is for tests only');
   }
 
+  const safeBrowsingApiKey = env.SAFE_BROWSING_API_KEY || null;
+  if (isProduction && !safeBrowsingApiKey) {
+    throw new ConfigError('SAFE_BROWSING_API_KEY must be set in production');
+  }
+
   const appUrl = url(env, 'APP_URL', 'http://localhost:3000', isProduction);
   const apiUrl = url(env, 'API_URL', 'http://localhost:4000', isProduction);
 
@@ -97,6 +129,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ipHashSecret: secret(env, 'IP_HASH_SECRET'),
     turnstileSecret,
     mailProvider,
+    safeBrowsingApiKey,
+    urlBlocklist: parseBlocklist(env.URL_BLOCKLIST),
     trustProxy: trustProxy(env.TRUST_PROXY),
   };
 }

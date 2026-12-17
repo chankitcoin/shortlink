@@ -50,3 +50,20 @@ about 3,800 clicks over the last 30 days, matching `links.clickCount` and `linkD
 - `POST /me/delete`: moves every code to `retiredCodes`, drops `link:{code}` cache keys, then deletes links, clicks,
   daily stats, tokens and the user.
 - Redirect cache key `link:{code}` is owned by `LinkCacheService` (agreed with the redirect module).
+
+## Links (ARCHITECTURE §5, §6, §9)
+
+- Every query goes through `LinksRepository` with the id from the JWT; another user's link, a malformed id and a
+  deleted link are all `404 NOT_FOUND`. `src/links` never touches a model directly (checked by a test).
+- Codes: random base36 × 7 (CSPRNG, 5 tries) or an alias (lower-cased, `ALIAS_REGEX`, reserved words →
+  `ALIAS_RESERVED`). A code is free only if it is in neither `links` (deleted ones included) nor `retiredCodes`.
+- URL check (`UrlValidatorService`): http/https only, no user:password, no control characters; stored in WHATWG
+  normal form (punycode host). Own domain → `URL_SELF_REFERENCE`; `URL_BLOCKLIST` (subdomains too) →
+  `URL_UNSAFE`; IP literal or any DNS answer that is not public unicast → `URL_PRIVATE_NETWORK`; unknown domain →
+  `URL_INVALID`; DNS failure → 503. The destination itself is never fetched.
+- Safe Browsing (`SafeBrowsingClient`): unsafe → `URL_UNSAFE`; no answer → saved as `status=flagged` with
+  `safetyCheckPending`, settled later by `LinkSafetyRecheckService.run()` (needs a scheduler). Without
+  `SAFE_BROWSING_API_KEY` (dev/test only) every URL counts as safe; production refuses to boot without it.
+- Limits: 30 creates/hour and 100/day per user, Redis down → 503.
+- Cache: create, every PATCH, DELETE, re-check verdicts and account deletion drop `link:{code}`.
+- `GET /links/:id/qr?format=png|svg` (default png) encodes the short URL only.
