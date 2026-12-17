@@ -1,0 +1,69 @@
+import nextConfig from '../next.config';
+import { contentSecurityPolicy, securityHeaders, TURNSTILE_ORIGIN } from '@/lib/security-headers';
+
+const directive = (csp: string, name: string) =>
+  csp
+    .split(';')
+    .map((d) => d.trim())
+    .find((d) => d.startsWith(`${name} `) || d === name);
+
+describe('web security headers', () => {
+  it('production CSP: no eval, no framing, no plugins, Turnstile allowed', () => {
+    const csp = contentSecurityPolicy({ isProduction: true });
+    expect(directive(csp, 'default-src')).toBe("default-src 'self'");
+    expect(directive(csp, 'script-src')).not.toContain("'unsafe-eval'");
+    expect(directive(csp, 'script-src')).toContain(TURNSTILE_ORIGIN);
+    expect(directive(csp, 'frame-src')).toBe(`frame-src ${TURNSTILE_ORIGIN}`);
+    expect(directive(csp, 'frame-ancestors')).toBe("frame-ancestors 'none'");
+    expect(directive(csp, 'object-src')).toBe("object-src 'none'");
+    expect(directive(csp, 'base-uri')).toBe("base-uri 'self'");
+    expect(directive(csp, 'form-action')).toBe("form-action 'self'");
+    expect(directive(csp, 'connect-src')).toBe(`connect-src 'self' ${TURNSTILE_ORIGIN}`);
+    expect(directive(csp, 'upgrade-insecure-requests')).toBeDefined();
+    expect(csp).not.toMatch(/\*/);
+  });
+
+  it('dev CSP allows eval and the HMR socket, nothing more', () => {
+    const csp = contentSecurityPolicy({ isProduction: false });
+    expect(directive(csp, 'script-src')).toContain("'unsafe-eval'");
+    expect(directive(csp, 'connect-src')).toBe(`connect-src 'self' ${TURNSTILE_ORIGIN} ws: wss:`);
+    expect(directive(csp, 'upgrade-insecure-requests')).toBeUndefined();
+  });
+
+  it('a cross-origin API base is added to connect-src as an origin only', () => {
+    const csp = contentSecurityPolicy({
+      isProduction: true,
+      apiBase: 'https://api.example.test/api/v1',
+    });
+    expect(directive(csp, 'connect-src')).toBe(
+      `connect-src 'self' ${TURNSTILE_ORIGIN} https://api.example.test`,
+    );
+    for (const bad of ['/api/v1', 'javascript:alert(1)', 'not a url', undefined]) {
+      expect(
+        directive(contentSecurityPolicy({ isProduction: true, apiBase: bad }), 'connect-src'),
+      ).toBe(`connect-src 'self' ${TURNSTILE_ORIGIN}`);
+    }
+  });
+
+  it('HSTS only in production', () => {
+    const keys = (p: boolean) => securityHeaders({ isProduction: p }).map((h) => h.key);
+    expect(keys(true)).toContain('Strict-Transport-Security');
+    expect(keys(false)).not.toContain('Strict-Transport-Security');
+  });
+
+  it('next.config applies the headers to every page but leaves the proxied API alone', async () => {
+    const rules = await nextConfig.headers!();
+    expect(rules).toHaveLength(1);
+    const source = new RegExp(`^${rules[0]!.source}$`);
+    for (const page of ['/', '/login', '/app/links', '/auth/verify-email']) {
+      expect(source.test(page)).toBe(true);
+    }
+    expect(source.test('/api/v1/links')).toBe(false);
+    const byKey = Object.fromEntries(rules[0]!.headers.map((h) => [h.key, h.value]));
+    expect(byKey['X-Frame-Options']).toBe('DENY');
+    expect(byKey['X-Content-Type-Options']).toBe('nosniff');
+    expect(byKey['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
+    expect(byKey['Permissions-Policy']).toContain('camera=()');
+    expect(byKey['Content-Security-Policy']).toContain("frame-ancestors 'none'");
+  });
+});

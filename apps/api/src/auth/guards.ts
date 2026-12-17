@@ -68,21 +68,43 @@ export class EmailVerifiedGuard implements CanActivate {
   }
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 /**
- * CSRF defence for cookie-authenticated routes (/auth/refresh, /auth/logout), on top of
- * SameSite=Lax: a browser request from another site is refused (test plan SEC-CSRF-01).
- * Requests without Origin/Sec-Fetch-Site (curl, server-to-server) are allowed.
+ * True when a state-changing request may come from this browser context.
+ * - Origin present (every browser sends it on POST/PATCH/DELETE): it must be one of ours.
+ *   An attacker page cannot forge it; `null` (sandboxed frame, file://) is refused.
+ * - No Origin: refuse when Sec-Fetch-Site says another site (cross-site, or same-site such as
+ *   a sibling subdomain); allow when it is absent (curl, server-to-server) or same-origin/none.
+ */
+export function isSameOriginRequest(
+  headers: Request['headers'],
+  allowedOrigins: readonly string[],
+): boolean {
+  const origin = headers.origin;
+  if (origin !== undefined) return allowedOrigins.includes(origin);
+  const site = headers['sec-fetch-site'];
+  return site === undefined || site === 'same-origin' || site === 'none';
+}
+
+/**
+ * CSRF defence for every POST/PATCH/DELETE (registered as a global guard in AuthModule), on top
+ * of SameSite=Lax cookies and JSON-only bodies (test plan SEC-CSRF-01). Runs before the auth
+ * and rate-limit guards, so a refused request costs no quota.
  */
 @Injectable()
 export class SameOriginGuard implements CanActivate {
-  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
+  private readonly allowed: string[];
+
+  constructor(@Inject(APP_CONFIG) config: AppConfig) {
+    this.allowed = [...new Set([config.appUrl, config.apiUrl])];
+  }
 
   canActivate(ctx: ExecutionContext): boolean {
+    if (ctx.getType() !== 'http') return true;
     const req = ctx.switchToHttp().getRequest<Request>();
-    const site = req.headers['sec-fetch-site'];
-    if (site === 'cross-site') throw new ApiError('FORBIDDEN', 'Cross-site request refused');
-    const origin = req.headers.origin;
-    if (origin && origin !== this.config.appUrl && origin !== this.config.apiUrl) {
+    if (SAFE_METHODS.has(req.method)) return true;
+    if (!isSameOriginRequest(req.headers, this.allowed)) {
       throw new ApiError('FORBIDDEN', 'Cross-site request refused');
     }
     return true;

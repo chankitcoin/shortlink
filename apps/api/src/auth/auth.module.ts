@@ -1,3 +1,4 @@
+import { APP_GUARD } from '@nestjs/core';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
@@ -30,6 +31,7 @@ import { EmailVerifiedGuard, JwtAuthGuard, SameOriginGuard } from './guards';
     JwtAuthGuard,
     EmailVerifiedGuard,
     SameOriginGuard,
+    { provide: APP_GUARD, useClass: SameOriginGuard },
   ],
   exports: [AuthService, JwtAuthGuard, EmailVerifiedGuard, JwtModule],
 })

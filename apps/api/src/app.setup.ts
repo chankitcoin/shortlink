@@ -8,12 +8,23 @@ import { createValidationPipe } from './common/validation';
 
 export const API_PREFIX = 'api/v1';
 
+const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * JSON.parse reviver: a body with a `__proto__`/`constructor`/`prototype` key at any depth is a
+ * prototype-pollution attempt (no DTO uses these names). Throwing here makes body-parser answer
+ * 400 VALIDATION_ERROR before any code sees the object.
+ */
+export function refusePrototypeKeys(key: string, value: unknown): unknown {
+  if (PROTOTYPE_KEYS.has(key)) throw new SyntaxError('Forbidden key in JSON body');
+  return value;
+}
+
 /** Everything main.ts and the integration tests share, so tests run the real HTTP stack. */
 export function configureApp(app: INestApplication, config: AppConfig): void {
   const express = app as NestExpressApplication;
   express.set('trust proxy', config.trustProxy);
   express.disable('x-powered-by');
-  express.useBodyParser('json', { limit: '16kb' });
 
   app.setGlobalPrefix(API_PREFIX);
   app.use(
@@ -25,6 +36,7 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
       },
       crossOriginResourcePolicy: { policy: 'same-site' },
       referrerPolicy: { policy: 'no-referrer' },
+      xFrameOptions: { action: 'deny' },
       strictTransportSecurity: config.isProduction
         ? { maxAge: 15552000, includeSubDomains: true }
         : false,
@@ -38,6 +50,14 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
     exposedHeaders: ['Retry-After'],
     maxAge: 600,
   });
+  // API answers carry tokens and user data: no browser or proxy cache unless a route says so
+  // (QR, health and redirect set their own Cache-Control after this).
+  app.use((_req: unknown, res: { setHeader(k: string, v: string): void }, next: () => void) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+  // After helmet/CORS/no-store, so 400/413 parser errors carry the same headers.
+  express.useBodyParser('json', { limit: '16kb', reviver: refusePrototypeKeys });
   app.use(cookieParser());
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalFilters(new AllExceptionsFilter());
