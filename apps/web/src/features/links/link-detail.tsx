@@ -188,7 +188,7 @@ function LinkStatsSection({ id }: { id: string }) {
         <RangeSelect value={days} onChange={setDays} />
       </div>
       {stats.status === 'error' && (
-        <Card className="space-y-3">
+        <Card className="space-y-3" data-testid="stats-error">
           <Alert variant="error">โหลดสถิติไม่สำเร็จ: {stats.error.messageTh}</Alert>
           <Button variant="secondary" onClick={stats.reload}>
             ลองใหม่

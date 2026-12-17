@@ -28,12 +28,15 @@ export function FormField({ id, label, error, hint, children }: FormFieldProps) 
           {hint}
         </div>
       )}
-      {error && (
-        <p id={errorId} className="flex items-start gap-1.5 text-sm text-destructive">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </p>
-      )}
+      {/* Always mounted so screen readers announce an error as soon as it appears. */}
+      <div aria-live="polite">
+        {error && (
+          <p id={errorId} className="flex items-start gap-1.5 text-sm text-destructive">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
+      </div>
     </div>
   );
 }

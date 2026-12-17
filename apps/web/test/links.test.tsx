@@ -167,6 +167,8 @@ describe('LinksPage', () => {
         input.getAttribute('aria-describedby')!.split(' ').pop()!,
       )!;
       expect(error.querySelector('svg')).not.toBeNull();
+      // Announced when it appears (polite live region that was already mounted).
+      expect(error.parentElement).toHaveAttribute('aria-live', 'polite');
     }
   });
 
