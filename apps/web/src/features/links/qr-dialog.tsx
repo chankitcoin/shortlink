@@ -41,7 +41,7 @@ export function useQrImage(id: string | null) {
   return { ...state, retry: () => setTick((t) => t + 1) };
 }
 
-export function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
+function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
   const [busy, setBusy] = useState<Format | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,11 +86,15 @@ export function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> })
   );
 }
 
-export function QrImage({ link }: { link: Pick<Link, 'id' | 'code'> }) {
+/**
+ * QR preview plus PNG/SVG downloads. The download buttons only appear once the preview loaded:
+ * while it fails, the user sees just the error and "ลองใหม่".
+ */
+export function QrPanel({ link }: { link: Pick<Link, 'id' | 'code'> }) {
   const qr = useQrImage(link.id);
   if (qr.error) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-2" data-testid="qr-error">
         <Alert variant="error">{qr.error}</Alert>
         <Button variant="secondary" size="sm" onClick={qr.retry}>
           ลองใหม่
@@ -107,13 +111,16 @@ export function QrImage({ link }: { link: Pick<Link, 'id' | 'code'> }) {
     );
   }
   return (
-    <img
-      src={qr.url}
-      alt={`QR Code ของลิงก์ ${link.code}`}
-      width={192}
-      height={192}
-      className="mx-auto size-48 rounded-lg bg-white p-2"
-    />
+    <div className="space-y-4">
+      <img
+        src={qr.url}
+        alt={`QR Code ของลิงก์ ${link.code}`}
+        width={192}
+        height={192}
+        className="mx-auto size-48 rounded-lg bg-white p-2"
+      />
+      <QrDownloadButtons link={link} />
+    </div>
   );
 }
 
@@ -134,9 +141,8 @@ export function QrDialog({
         <DialogTitle>QR Code {link?.code}</DialogTitle>
         <DialogDescription className="break-all">{link?.shortUrl}</DialogDescription>
         {link && open && (
-          <div className="mt-4 space-y-4">
-            <QrImage link={link} />
-            <QrDownloadButtons link={link} />
+          <div className="mt-4">
+            <QrPanel link={link} />
           </div>
         )}
       </DialogContent>
