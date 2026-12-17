@@ -3,6 +3,8 @@
  * Uses its own redis-memory-server so stopping it does not affect other suites (also in CI).
  */
 import {
+  FEATURES,
+  itIf,
   api,
   ApiContext,
   CAPTCHA_OK,
@@ -33,17 +35,20 @@ describeApi('Redis down', () => {
     await ctx?.close();
   });
 
-  it('API-R-09: redirect still answers 302 from Mongo, no 500', async () => {
+  itIf(FEATURES.redirect)('API-R-09: redirect still answers 302 from Mongo, no 500', async () => {
     const res = await redirect(ctx, link.code).timeout(8000);
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('https://still-works.example/');
   });
 
-  it('API-R-09: redirect rate limit is skipped, not turned into errors', async () => {
-    for (let i = 0; i < 20; i++) {
-      expect((await redirect(ctx, link.code).timeout(8000)).status).toBe(302);
-    }
-  });
+  itIf(FEATURES.redirect)(
+    'API-R-09: redirect rate limit is skipped, not turned into errors',
+    async () => {
+      for (let i = 0; i < 20; i++) {
+        expect((await redirect(ctx, link.code).timeout(8000)).status).toBe(302);
+      }
+    },
+  );
 
   it('API-LNK-17 / SEC-RL-05: link creation -> 503 SERVICE_UNAVAILABLE, nothing stored', async () => {
     const before = await ctx.db.collection('links').countDocuments({});
@@ -66,8 +71,12 @@ describeApi('Redis down', () => {
     expectError(reg, 503, 'SERVICE_UNAVAILABLE');
   });
 
-  it('API-H-02: /health reports redis=down, status=degraded', async () => {
-    const res = await ctx.http.get(api('/health')).timeout(8000);
-    expect(res.body).toMatchObject({ status: 'degraded', mongo: 'up', redis: 'down' });
-  });
+  itIf(FEATURES.health)(
+    'API-H-02: /health answers 200 with status=degraded, redis=down',
+    async () => {
+      const res = await ctx.http.get(api('/health')).timeout(8000);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ status: 'degraded', mongo: 'up', redis: 'down' });
+    },
+  );
 });

@@ -1,6 +1,7 @@
 /** Links API (test-plan §2.7–2.9, ARCHITECTURE §5, §6, §9.3–9.6, §10). */
 import { FORBIDDEN_ALIASES, RANDOM_CODE_REGEX, RESERVED_ALIASES } from '@shortlink/shared';
 import {
+  FEATURES,
   api,
   ApiContext,
   APP_URL,
@@ -168,9 +169,7 @@ describeApi('Links API', () => {
     });
 
     it('API-LNK-10: blocklisted domain and its subdomains -> 400 URL_UNSAFE', async () => {
-      await ctx.db
-        .collection('blockedDomains')
-        .insertOne({ domain: 'bad.test', reason: 'test', createdAt: new Date() });
+      // bad.test is in the app's URL_BLOCKLIST (harness BLOCKLIST)
       for (const originalUrl of [
         'https://bad.test/x',
         'https://x.bad.test/',
@@ -331,21 +330,21 @@ describeApi('Links API', () => {
     });
 
     it.each(['abc', '%7B%22%24ne%22%3Anull%7D', 'a'.repeat(25)])(
-      'API-ID-02: malformed id %p -> 400 or 404, never 500',
+      'API-ID-02: malformed id %p -> 404 NOT_FOUND, never 500',
       async (id) => {
-        const res = await get(`/links/${id}`);
-        expect([400, 404]).toContain(res.status);
-        expect(['VALIDATION_ERROR', 'NOT_FOUND']).toContain(res.body.error.code);
+        expectError(await get(`/links/${id}`), 404, 'NOT_FOUND');
       },
     );
 
     it('API-ID-04: PATCH originalUrl re-validates and invalidates the redirect cache', async () => {
       const l = await mustCreateLink(ctx, alice, { originalUrl: 'https://old.example/' });
-      expect((await redirect(ctx, l.code)).headers.location).toBe('https://old.example/');
+      if (FEATURES.redirect)
+        expect((await redirect(ctx, l.code)).headers.location).toBe('https://old.example/');
       const res = await patch(l.id, { originalUrl: 'https://new.example/' });
       expect(res.status).toBe(200);
       expect(res.body.link.originalUrl).toBe('https://new.example/');
-      expect((await redirect(ctx, l.code)).headers.location).toBe('https://new.example/');
+      if (FEATURES.redirect)
+        expect((await redirect(ctx, l.code)).headers.location).toBe('https://new.example/');
       expectError(
         await patch(l.id, { originalUrl: 'http://127.0.0.1/' }),
         400,
@@ -357,11 +356,11 @@ describeApi('Links API', () => {
 
     it('API-ID-05: isActive=false -> redirect 410 immediately, true -> 302 again', async () => {
       const l = await mustCreateLink(ctx, alice);
-      expect((await redirect(ctx, l.code)).status).toBe(302); // warm the cache
+      if (FEATURES.redirect) expect((await redirect(ctx, l.code)).status).toBe(302); // warm the cache
       expect((await patch(l.id, { isActive: false })).status).toBe(200);
-      expect((await redirect(ctx, l.code)).status).toBe(410);
+      if (FEATURES.redirect) expect((await redirect(ctx, l.code)).status).toBe(410);
       expect((await patch(l.id, { isActive: true })).status).toBe(200);
-      expect((await redirect(ctx, l.code)).status).toBe(302);
+      if (FEATURES.redirect) expect((await redirect(ctx, l.code)).status).toBe(302);
     });
 
     it.each(['code', 'userId', 'clickCount', 'status', 'deletedAt'])(
@@ -383,14 +382,14 @@ describeApi('Links API', () => {
 
     it('API-ID-08/09: DELETE is a soft delete; then 404 everywhere', async () => {
       const l = await mustCreateLink(ctx, alice);
-      expect((await redirect(ctx, l.code)).status).toBe(302); // warm the cache
+      if (FEATURES.redirect) expect((await redirect(ctx, l.code)).status).toBe(302); // warm the cache
       expect((await del(l.id)).status).toBe(204);
       const raw = await ctx.db.collection('links').findOne({ code: l.code });
       expect(raw?.deletedAt).toBeInstanceOf(Date);
       expectError(await get(`/links/${l.id}`), 404, 'NOT_FOUND');
       expectError(await patch(l.id, { title: 'x' }), 404, 'NOT_FOUND');
       expectError(await del(l.id), 404, 'NOT_FOUND');
-      expect((await redirect(ctx, l.code)).status).toBe(404);
+      if (FEATURES.redirect) expect((await redirect(ctx, l.code)).status).toBe(404);
     });
   });
 });

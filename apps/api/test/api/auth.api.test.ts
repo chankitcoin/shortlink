@@ -1,6 +1,8 @@
 /** Auth API (test-plan §2.1–2.6, ARCHITECTURE §4, §5, §9.1–9.2, §10.4). */
 import {
   api,
+  APP_URL,
+  CAPTCHA_OK,
   ApiContext,
   bearer,
   CAPTCHA_BAD,
@@ -41,7 +43,18 @@ describeApi('Auth API', () => {
       expect(res.body.user).not.toHaveProperty('passwordHash');
       expectNoLeak(res);
       expect(ctx.mail.to(email)).toHaveLength(1);
-      expect(ctx.mail.lastToken(email)).toBeTruthy();
+      expect(ctx.mail.lastToken(email, /^verify-email/)).toBeTruthy();
+    });
+
+    it('API-REG-01b: mail links open the web pages /auth/verify-email and /auth/reset-password', async () => {
+      const u = await createUser(ctx);
+      const verify = ctx.mail.to(u.email).find((m) => m.kind === 'verify-email')!;
+      expect(verify.text).toContain(`${APP_URL}/auth/verify-email?token=`);
+      await ctx.http
+        .post(api('/auth/forgot-password'))
+        .send({ email: u.email, captchaToken: CAPTCHA_OK });
+      const reset = ctx.mail.to(u.email).find((m) => m.kind === 'password-reset')!;
+      expect(reset.text).toContain(`${APP_URL}/auth/reset-password?token=`);
     });
 
     it('API-REG-02: password 9 chars -> 400, 10 chars -> 201', async () => {
@@ -83,11 +96,7 @@ describeApi('Auth API', () => {
 
     it('API-REG-05: missing or failing captcha -> CAPTCHA_FAILED, no user', async () => {
       const email = uniqueEmail();
-      expectError(
-        await register(ctx, { email, captchaToken: CAPTCHA_BAD }),
-        [400, 403],
-        'CAPTCHA_FAILED',
-      );
+      expectError(await register(ctx, { email, captchaToken: CAPTCHA_BAD }), 403, 'CAPTCHA_FAILED');
       const noCaptcha = await ctx.http
         .post(api('/auth/register'))
         .send({ email, password: PASSWORD, name: 'x' });
@@ -114,7 +123,7 @@ describeApi('Auth API', () => {
     it('API-VER-01/02/03: token verifies once, stored hashed', async () => {
       const email = uniqueEmail();
       await register(ctx, { email });
-      const token = ctx.mail.lastToken(email);
+      const token = ctx.mail.lastToken(email, /^verify-email/);
       const stored = await ctx.db.collection('emailVerifications').find({}).toArray();
       expect(JSON.stringify(stored)).not.toContain(token);
 
@@ -133,16 +142,18 @@ describeApi('Auth API', () => {
       );
     });
 
-    it('API-VER-02: expired token -> TOKEN_EXPIRED (or TOKEN_INVALID once TTL removed it)', async () => {
+    it('API-VER-02: expired token -> 400 TOKEN_EXPIRED', async () => {
       const email = uniqueEmail();
       await register(ctx, { email });
-      const token = ctx.mail.lastToken(email);
+      const token = ctx.mail.lastToken(email, /^verify-email/);
       await ctx.db
         .collection('emailVerifications')
         .updateMany({}, { $set: { expiresAt: new Date(Date.now() - 60_000) } });
-      const res = await ctx.http.post(api('/auth/verify-email')).send({ token });
-      expect(res.status).toBe(400);
-      expect(['TOKEN_EXPIRED', 'TOKEN_INVALID']).toContain(res.body.error.code);
+      expectError(
+        await ctx.http.post(api('/auth/verify-email')).send({ token }),
+        400,
+        'TOKEN_EXPIRED',
+      );
     });
 
     it('API-VER-04 / SEC-ENUM-02: resend answers 204 the same for known, unknown and verified emails', async () => {
@@ -164,7 +175,7 @@ describeApi('Auth API', () => {
       const res = await ctx.http
         .post(api('/auth/resend-verification'))
         .send({ email: uniqueEmail(), captchaToken: CAPTCHA_BAD });
-      expectError(res, [400, 403], 'CAPTCHA_FAILED');
+      expectError(res, 403, 'CAPTCHA_FAILED');
     });
   });
 
@@ -321,13 +332,13 @@ describeApi('Auth API', () => {
     });
 
     it('API-PW-02: failing captcha -> CAPTCHA_FAILED', async () => {
-      expectError(await forgot(uniqueEmail(), CAPTCHA_BAD), [400, 403], 'CAPTCHA_FAILED');
+      expectError(await forgot(uniqueEmail(), CAPTCHA_BAD), 403, 'CAPTCHA_FAILED');
     });
 
     it('API-PW-03 / SEC-RT-04: reset changes the password and revokes every refresh token', async () => {
       const u = await createUser(ctx);
       await forgot(u.email);
-      const token = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      const token = ctx.mail.lastToken(u.email, /^password-reset/);
       const res = await ctx.http
         .post(api('/auth/reset-password'))
         .send({ token, newPassword: 'brand-new-pass-1' });
@@ -343,7 +354,7 @@ describeApi('Auth API', () => {
     it('API-PW-04: reused, wrong or expired token -> 400', async () => {
       const u = await createUser(ctx);
       await forgot(u.email);
-      const token = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      const token = ctx.mail.lastToken(u.email, /^password-reset/);
       const reset = (t: string) =>
         ctx.http
           .post(api('/auth/reset-password'))
@@ -353,19 +364,17 @@ describeApi('Auth API', () => {
       expectError(await reset('y'.repeat(43)), 400, 'TOKEN_INVALID');
 
       await forgot(u.email);
-      const t2 = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      const t2 = ctx.mail.lastToken(u.email, /^password-reset/);
       await ctx.db
         .collection('passwordResets')
         .updateMany({}, { $set: { expiresAt: new Date(Date.now() - 60_000) } });
-      const expired = await reset(t2);
-      expect(expired.status).toBe(400);
-      expect(['TOKEN_EXPIRED', 'TOKEN_INVALID']).toContain(expired.body.error.code);
+      expectError(await reset(t2), 400, 'TOKEN_EXPIRED');
     });
 
     it('API-PW-05: new password shorter than 10 -> VALIDATION_ERROR', async () => {
       const u = await createUser(ctx);
       await forgot(u.email);
-      const token = ctx.mail.lastToken(u.email, /reset|password|รหัสผ่าน/i);
+      const token = ctx.mail.lastToken(u.email, /^password-reset/);
       expectError(
         await ctx.http.post(api('/auth/reset-password')).send({ token, newPassword: 'short' }),
         400,
@@ -402,8 +411,8 @@ describeApi('Auth API', () => {
         .post(api('/me/delete'))
         .set(bearer(u.accessToken))
         .send({ password: 'wrong-password-1' });
-      // openapi draft says 403, §10.4 lists 401 for INVALID_CREDENTIALS: accept both until aligned
-      expectError(wrong, [401, 403], 'INVALID_CREDENTIALS');
+      // 403, not 401: the web app must not treat a wrong password as a lost session (ไผ่, 2026-12-17)
+      expectError(wrong, 403, 'INVALID_CREDENTIALS');
       expectError(
         await ctx.http.post(api('/me/delete')).set(bearer(u.accessToken)).send({}),
         400,

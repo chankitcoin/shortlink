@@ -1,7 +1,8 @@
-# Shortlink: Test Plan (ฉบับร่าง v0.3)
+# Shortlink: Test Plan (ฉบับร่าง v0.4)
 
 ผู้จัดทำ: แพร (QA) | วันที่: 2026-12-17 | อ้างอิง: PLAN.md v3, ARCHITECTURE.md v1.2 (§9, §10)
-สถานะ: ใช้งาน ระยะ 2 เริ่มแล้ว มี API test ใน branch `test/phase2` (ดู §10)
+สถานะ: ใช้งาน ระยะ 2 รัน API test กับโค้ด auth + links จริงแล้ว (main 36912fe) ดู §10
+เปลี่ยนจาก v0.3: ตามคำตัดสินของไผ่หลังงานบอส (ลบบัญชีรหัสผิด 403, /health 200 degraded / 503, TOKEN_EXPIRED, URL_UNSAFE, id ผิดรูปแบบ 404, PATCH ว่าง 400, QR png, ลิงก์ในเมล /auth/..., userinfo ใน URL → URL_INVALID)
 เปลี่ยนจาก v0.2: ปรับตาม ARCHITECTURE §10 (`POST /me/delete`, `retiredCodes`, 423 `ACCOUNT_LOCKED`, stats เป็นอาร์เรย์ `[{key,count}]`, `sort`, `/health` ok|degraded, cookie `refresh_token`, คำสงวน/ต้องห้ามเพิ่ม) และเพิ่ม §10 test code
 เปลี่ยนจาก v0.1: ปรับตามข้อตกลง ARCHITECTURE §9 (อีเมลซ้ำ, ยังไม่ยืนยันอีเมล, code/alias base36 ไม่แยกตัวพิมพ์, สถานะ redirect, error codes, limit, series เติม 0, Redis ล่ม, สภาพแวดล้อมทดสอบ)
 
@@ -65,27 +66,27 @@
 
 ### 2.1 POST /auth/register
 
-| ID         | กรณี                                                  | คาดหวัง                                                                                                                                                        | P   |
-| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| API-REG-01 | ข้อมูลถูกต้อง + captcha ผ่าน                              | 201 `{user}` ไม่มี `passwordHash`, `emailVerified=false`, MailService ได้อีเมลยืนยัน 1 ฉบับ                                                                          | P1  |
-| API-REG-02 | รหัสผ่าน 9 ตัว / 10 ตัว (ขอบเขต)                         | 400 / 201                                                                                                                                                     | P1  |
-| API-REG-03 | อีเมลรูปแบบผิด, ว่าง, ยาวเกิน                             | 400 VALIDATION_ERROR                                                                                                                                          | P1  |
-| API-REG-04 | อีเมลซ้ำ (รวมตัวพิมพ์ใหญ่ `A@x` vs `a@x` และช่องว่างหน้า/หลัง) | **201 body โครงสร้างเดียวกับกรณีปกติ** (ไม่มี id/ข้อมูลของบัญชีเดิม), ไม่สร้างบัญชีซ้ำ, ข้อมูลบัญชีเดิม (รหัสผ่าน/ชื่อ) ไม่เปลี่ยน, MailService ส่งอีเมลแจ้งเจ้าของบัญชีเดิม 1 ฉบับ (ไม่ใช่อีเมลยืนยัน) | P1  |
-| API-REG-05 | captchaToken ไม่มี / ไม่ผ่าน (test key ที่ fail)           | 400/403 `CAPTCHA_FAILED`, ไม่สร้าง user                                                                                                                         | P1  |
-| API-REG-06 | ฟิลด์เกิน เช่น `role:"admin"`, `emailVerified:true`      | 400 (forbidNonWhitelisted) และ user ไม่ได้ admin                                                                                                                | P1  |
-| API-REG-07 | `name` มี HTML/script                                 | เก็บเป็นข้อความ, แสดงผลถูก escape (ดู SEC-XSS)                                                                                                                     | P2  |
-| API-REG-08 | รหัสผ่านถูกเก็บเป็น argon2id                              | ตรวจใน DB ขึ้นต้น `$argon2id$`                                                                                                                                   | P1  |
+| ID         | กรณี                                                  | คาดหวัง                                                                                                                                                                                                      | P   |
+| ---------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| API-REG-01 | ข้อมูลถูกต้อง + captcha ผ่าน                              | 201 `{user}` ไม่มี `passwordHash`, `emailVerified=false`, MailService ได้อีเมลยืนยัน 1 ฉบับ; ลิงก์ในเมลเป็น `${APP_URL}/auth/verify-email?token=` และเมลรีเซ็ตเป็น `${APP_URL}/auth/reset-password?token=` (API-REG-01b) | P1  |
+| API-REG-02 | รหัสผ่าน 9 ตัว / 10 ตัว (ขอบเขต)                         | 400 / 201                                                                                                                                                                                                   | P1  |
+| API-REG-03 | อีเมลรูปแบบผิด, ว่าง, ยาวเกิน                             | 400 VALIDATION_ERROR                                                                                                                                                                                        | P1  |
+| API-REG-04 | อีเมลซ้ำ (รวมตัวพิมพ์ใหญ่ `A@x` vs `a@x` และช่องว่างหน้า/หลัง) | **201 body โครงสร้างเดียวกับกรณีปกติ** (ไม่มี id/ข้อมูลของบัญชีเดิม), ไม่สร้างบัญชีซ้ำ, ข้อมูลบัญชีเดิม (รหัสผ่าน/ชื่อ) ไม่เปลี่ยน, MailService ส่งอีเมลแจ้งเจ้าของบัญชีเดิม 1 ฉบับ (ไม่ใช่อีเมลยืนยัน)                                               | P1  |
+| API-REG-05 | captchaToken ไม่มี / ไม่ผ่าน (test key ที่ fail)           | 400/403 `CAPTCHA_FAILED`, ไม่สร้าง user                                                                                                                                                                       | P1  |
+| API-REG-06 | ฟิลด์เกิน เช่น `role:"admin"`, `emailVerified:true`      | 400 (forbidNonWhitelisted) และ user ไม่ได้ admin                                                                                                                                                              | P1  |
+| API-REG-07 | `name` มี HTML/script                                 | เก็บเป็นข้อความ, แสดงผลถูก escape (ดู SEC-XSS)                                                                                                                                                                   | P2  |
+| API-REG-08 | รหัสผ่านถูกเก็บเป็น argon2id                              | ตรวจใน DB ขึ้นต้น `$argon2id$`                                                                                                                                                                                 | P1  |
 
 ### 2.2 POST /auth/verify-email, /auth/resend-verification
 
-| ID         | กรณี                                                                                    | คาดหวัง                                                                    | P   |
-| ---------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --- |
-| API-VER-01 | token ถูกต้อง                                                                            | 204, `emailVerified=true`                                                 | P1  |
-| API-VER-02 | token ผิด / ใช้ซ้ำครั้งที่ 2 → `TOKEN_INVALID`; หมดอายุ (>24 ชม., fake time) → `TOKEN_EXPIRED` | 400                                                                       | P1  |
-| API-VER-03 | ใน DB เก็บเป็น hash ไม่ใช่ token ดิบ                                                        | ตรวจ collection                                                           | P1  |
-| API-VER-04 | resend: อีเมลมีจริง, ไม่มีจริง, ยืนยันแล้ว                                                      | 204 ทุกกรณี, body/headers เหมือนกัน, เวลาตอบต่างกันไม่เกิน ~100ms (ค่าเฉลี่ย 20 ครั้ง) | P1  |
-| API-VER-05 | resend: captcha ไม่ผ่าน                                                                  | 400/403 `CAPTCHA_FAILED`                                                  | P2  |
-| API-VER-06 | resend รัว ๆ                                                                            | ติด rate limit auth 10/นาที/IP → 429 `RATE_LIMITED`                         | P2  |
+| ID         | กรณี                                                                                   | คาดหวัง                                                                    | P   |
+| ---------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --- |
+| API-VER-01 | token ถูกต้อง                                                                           | 204, `emailVerified=true`                                                 | P1  |
+| API-VER-02 | token ผิด / ใช้ซ้ำครั้งที่ 2 → `TOKEN_INVALID`; หมดอายุ (>24 ชม.) → **`TOKEN_EXPIRED`** เท่านั้น | 400                                                                       | P1  |
+| API-VER-03 | ใน DB เก็บเป็น hash ไม่ใช่ token ดิบ                                                       | ตรวจ collection                                                           | P1  |
+| API-VER-04 | resend: อีเมลมีจริง, ไม่มีจริง, ยืนยันแล้ว                                                     | 204 ทุกกรณี, body/headers เหมือนกัน, เวลาตอบต่างกันไม่เกิน ~100ms (ค่าเฉลี่ย 20 ครั้ง) | P1  |
+| API-VER-05 | resend: captcha ไม่ผ่าน                                                                 | 400/403 `CAPTCHA_FAILED`                                                  | P2  |
+| API-VER-06 | resend รัว ๆ                                                                           | ติด rate limit auth 10/นาที/IP → 429 `RATE_LIMITED`                         | P2  |
 
 ### 2.3 POST /auth/login
 
@@ -111,15 +112,15 @@
 
 ### 2.5 POST /auth/forgot-password, /auth/reset-password
 
-| ID        | กรณี                                                                  | คาดหวัง                                                            | P   |
-| --------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- | --- |
-| API-PW-01 | อีเมลมี / ไม่มี                                                          | 204 ทั้งคู่ body+headers เหมือนกัน, เวลาตอบใกล้เคียง; ส่งเมลเฉพาะอีเมลที่มี    | P1  |
-| API-PW-02 | captcha ไม่ผ่าน                                                        | 400/403 `CAPTCHA_FAILED`                                          | P1  |
-| API-PW-03 | reset ด้วย token ถูก                                                   | 204, ล็อกอินด้วยรหัสใหม่ได้, รหัสเก่าไม่ได้, **refresh token ทั้งหมด revoke** | P1  |
-| API-PW-04 | token ใช้ซ้ำ / ผิด → `TOKEN_INVALID`; หมดอายุ (>1 ชม.) → `TOKEN_EXPIRED` | 400                                                               | P1  |
-| API-PW-05 | newPassword < 10 ตัว                                                  | 400 `VALIDATION_ERROR`                                            | P1  |
-| API-PW-06 | ขอ reset 2 ครั้ง ใช้ token อันแรก                                        | ตามที่ตกลง (แนะนำ: อันเก่าใช้ไม่ได้)                                     | P2  |
-| API-PW-07 | ลิงก์รีเซ็ตในอีเมลใช้ `APP_URL` ไม่ใช้ Host header                           | ส่ง `Host: evil.test` แล้วลิงก์ในเมลยังเป็นโดเมนเรา                     | P1  |
+| ID        | กรณี                                                                            | คาดหวัง                                                            | P   |
+| --------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------- | --- |
+| API-PW-01 | อีเมลมี / ไม่มี                                                                    | 204 ทั้งคู่ body+headers เหมือนกัน, เวลาตอบใกล้เคียง; ส่งเมลเฉพาะอีเมลที่มี    | P1  |
+| API-PW-02 | captcha ไม่ผ่าน                                                                  | 400/403 `CAPTCHA_FAILED`                                          | P1  |
+| API-PW-03 | reset ด้วย token ถูก                                                             | 204, ล็อกอินด้วยรหัสใหม่ได้, รหัสเก่าไม่ได้, **refresh token ทั้งหมด revoke** | P1  |
+| API-PW-04 | token ใช้ซ้ำ / ผิด → `TOKEN_INVALID`; หมดอายุ (>1 ชม.) → **`TOKEN_EXPIRED`** เท่านั้น | 400                                                               | P1  |
+| API-PW-05 | newPassword < 10 ตัว                                                            | 400 `VALIDATION_ERROR`                                            | P1  |
+| API-PW-06 | ขอ reset 2 ครั้ง ใช้ token อันแรก                                                  | ตามที่ตกลง (แนะนำ: อันเก่าใช้ไม่ได้)                                     | P2  |
+| API-PW-07 | ลิงก์รีเซ็ตในอีเมลใช้ `APP_URL` ไม่ใช้ Host header                                     | ส่ง `Host: evil.test` แล้วลิงก์ในเมลยังเป็นโดเมนเรา                     | P1  |
 
 ### 2.6 GET /me, POST /me/delete
 
@@ -128,7 +129,7 @@
 | API-ME-01 | มี JWT                                                     | 200 `{user}` ไม่มี passwordHash                                                                                                                                                                                                                                                                                                                          | P1  |
 | API-ME-02 | ไม่มี JWT                                                   | 401                                                                                                                                                                                                                                                                                                                                                    | P1  |
 | API-ME-03 | `POST /me/delete` body `{password}` ถูก                    | 204; users, refreshTokens, passwordResets, emailVerifications, links (รวมที่ soft delete), clicks, linkDailyStats ของ user หายหมด; **code ทุกตัว (รวมที่ soft delete) อยู่ใน `retiredCodes` `{code, retiredAt}` ไม่มีข้อมูลส่วนตัว**; cache Redis ของ code ถูกลบ; `/r/:code` เดิม → 404 ทันที; access/refresh เดิม → 401; ล็อกอินไม่ได้; ข้อมูล userB ไม่กระทบ; สมัครอีเมลเดิมใหม่ได้ | P1  |
-| API-ME-04 | `POST /me/delete` รหัสผิด / ไม่ส่ง body                       | `INVALID_CREDENTIALS` (401 หรือ 403 รอสรุป ดู §7.2) / 400 `VALIDATION_ERROR`; ไม่ลบอะไร                                                                                                                                                                                                                                                                    | P1  |
+| API-ME-04 | `POST /me/delete` รหัสผิด / ไม่ส่ง body                       | **403** `INVALID_CREDENTIALS` (ไม่ใช่ 401 เพื่อไม่ให้หน้าเว็บคิดว่า session หลุด) / 400 `VALIDATION_ERROR`; ไม่ลบอะไร                                                                                                                                                                                                                                              | P1  |
 | API-ME-05 | `DELETE /me` (route เก่า)                                  | 404/405 ไม่ลบอะไร                                                                                                                                                                                                                                                                                                                                       | P2  |
 | API-ME-06 | สร้าง alias เท่ากับ code ใน `retiredCodes` (code สุ่มก็ต้องเลี่ยง) | 409 `ALIAS_TAKEN`                                                                                                                                                                                                                                                                                                                                      | P1  |
 
@@ -145,7 +146,7 @@
 | API-LNK-07                                          | alias คำสงวนทุกคำใน `packages/shared/src/reserved.ts` (วนจากไฟล์จริง ไม่ hardcode; รวมคำที่เพิ่มใน §10.5 เช่น `auth`, `me`, `links`, `stats`, `docs`, `status`) + ตัวพิมพ์ต่างกัน (`API`, `Admin`)                                                         | 400 `ALIAS_RESERVED`                                                                                               | P1  |
 | API-LNK-08                                          | กฎ `^[a-z0-9_-]{3,32}$` หลังแปลงตัวพิมพ์เล็ก: ยาว 2/3/32/33 ตัว → 400/201/201/400; ขึ้นต้นหรือลงท้าย `-`/`_` (`-abc`, `abc_`) → 400; กลางคำได้ (`a-b_c`) → 201; อักขระแปลก `/`, `.`, `%2F`, ช่องว่าง, emoji, ภาษาไทย, `İ` (ตัวที่แปลงเล็กแล้วเปลี่ยนความยาว) → 400 | 400 `VALIDATION_ERROR`                                                                                             | P1  |
 | API-LNK-09                                          | alias คำต้องห้ามใน `reserved.ts` (คำหยาบ/ชื่อแบรนด์ รวม `macdev`, `www`, `mail`, `oauth`, `payment`, `wallet` ฯลฯ) ทุกตัวพิมพ์                                                                                                                        | 400 `ALIAS_RESERVED`                                                                                               | P2  |
-| API-LNK-10                                          | โดเมนใน blocklist (รวม subdomain `x.bad.test`)                                                                                                                                                                                               | 400 `URL_UNSAFE`                                                                                                   | P1  |
+| API-LNK-10                                          | โดเมนใน blocklist (`URL_BLOCKLIST` ของแอป, รวม subdomain `x.bad.test`, ตัวพิมพ์ใหญ่, `.` ท้าย)                                                                                                                                                    | 400 `URL_UNSAFE`                                                                                                   | P1  |
 | API-LNK-11                                          | Safe Browsing mock ตอบ "อันตราย"                                                                                                                                                                                                              | 400 `URL_UNSAFE`                                                                                                   | P1  |
 | API-LNK-12                                          | Safe Browsing mock timeout/500                                                                                                                                                                                                               | 201 แต่ `status=flagged`, มี job ตรวจซ้ำ                                                                              | P1  |
 | API-LNK-13                                          | ส่ง `userId`, `clickCount`, `status`, `code`, `deletedAt` มาเอง                                                                                                                                                                               | 400 `VALIDATION_ERROR` (forbidNonWhitelisted)                                                                      | P1  |
@@ -173,12 +174,12 @@
 | ID         | กรณี                                                            | คาดหวัง                                                                                                  | P   |
 | ---------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --- |
 | API-ID-01  | GET ของตัวเอง                                                   | 200                                                                                                     | P1  |
-| API-ID-02  | id ไม่ใช่ ObjectId (`abc`, `{"$ne":null}`)                       | 400 `VALIDATION_ERROR` หรือ 404 `NOT_FOUND` ไม่ใช่ 500                                                     | P1  |
+| API-ID-02  | id ไม่ใช่ ObjectId (`abc`, `{"$ne":null}`)                       | **404 `NOT_FOUND`** ไม่ใช่ 500                                                                            | P1  |
 | API-ID-03  | id ไม่มีอยู่ / ถูก soft delete แล้ว (GET, PATCH, QR, stats)          | 404 `NOT_FOUND`                                                                                         | P1  |
 | API-ID-04  | PATCH originalUrl ใหม่                                          | 200, ผ่านการตรวจ URL ใหม่ทั้งหมด (blocklist, SSRF), **cache Redis ถูกล้าง** → `/r/:code` พาไปที่ใหม่ทันที          | P1  |
 | API-ID-05  | PATCH isActive=false                                           | `/r/:code` → 410 ทันที (cache ถูกล้าง); true กลับ → 302                                                      | P1  |
 | API-ID-06  | PATCH ส่ง `code`, `userId`, `clickCount`, `status`, `deletedAt` | 400 `VALIDATION_ERROR`                                                                                  | P1  |
-| API-ID-07  | PATCH body ว่าง                                                 | 400 หรือ 200 ไม่เปลี่ยน (ตามที่ตกลง)                                                                          | P3  |
+| API-ID-07  | PATCH body ว่าง                                                 | 400 `VALIDATION_ERROR`                                                                                  | P3  |
 | API-ID-08  | DELETE                                                         | 204, ใน DB มี `deletedAt` (soft delete), GET → 404, `/r/:code` → 404 ทันที (cache ถูกลบ), ไม่อยู่ในรายการ/ค้นหา | P1  |
 | API-ID-08b | สร้าง alias ด้วย code ที่ถูกลบไปแล้ว (ทั้งของตัวเองและของคนอื่น)          | 409 `ALIAS_TAKEN` (ห้ามนำ code กลับมาใช้); code สุ่มใหม่ก็ไม่ชน code ที่ถูกลบหรืออยู่ใน `retiredCodes`                | P1  |
 | API-ID-09  | DELETE ซ้ำ                                                      | 404                                                                                                     | P2  |
@@ -189,7 +190,7 @@
 | ID        | กรณี                                                  | คาดหวัง                                                                                      | P   |
 | --------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------- | --- |
 | API-QR-01 | format=png / svg                                     | 200, `Content-Type` image/png / image/svg+xml, ถอดรหัส QR ได้เป็น `shortUrl` (ใช้ jsQR ใน test) | P1  |
-| API-QR-02 | format อื่น / ไม่ส่ง                                     | 400 / ค่าเริ่มต้นตามที่ตกลง                                                                       | P2  |
+| API-QR-02 | format อื่น / ไม่ส่ง                                     | 400 / png                                                                                   | P2  |
 | API-QR-03 | SVG ไม่มี `<script>` หรือข้อความจาก title ฝังโดยไม่ escape | ✓                                                                                           | P1  |
 
 ### 2.11 Stats: GET /stats/overview, GET /links/:id/stats
@@ -225,10 +226,10 @@
 
 ### 2.13 GET /health
 
-| ID       | กรณี                 | คาดหวัง                                                                                                           | P   |
-| -------- | ------------------- | ---------------------------------------------------------------------------------------------------------------- | --- |
-| API-H-01 | ปกติ                 | 200 `{status:"ok", mongo:"up", redis:"up"}`                                                                      | P1  |
-| API-H-02 | Redis ล่ม / Mongo ล่ม | `status:"degraded"` และ `redis:"down"` / `mongo:"down"` (HTTP status ดู §7.2), ไม่เปิดเผย connection string/version | P1  |
+| ID       | กรณี                      | คาดหวัง                                                                                                                        | P   |
+| -------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --- |
+| API-H-01 | ปกติ `GET /api/v1/health` | 200 `{status:"ok", mongo:"up", redis:"up"}`                                                                                   | P1  |
+| API-H-02 | Redis ล่ม / Mongo ล่ม      | Redis ล่ม → **200** `status:"degraded"`, `redis:"down"`; Mongo ล่ม → **503** `mongo:"down"`; ไม่เปิดเผย connection string/version | P1  |
 
 ### 2.14 ทั่วทุก endpoint
 
@@ -285,7 +286,7 @@
 | SEC-SSRF-03 | link-local/metadata: `169.254.169.254`, `fe80::`, `fd00::`                                                | 400                                                                                                                         | ☐   |
 | SEC-SSRF-04 | รูปแบบ IP แปลก: `2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`, `::ffff:127.0.0.1`                      | 400                                                                                                                         | ☐   |
 | SEC-SSRF-05 | โดเมนที่ resolve เป็น IP ภายใน (mock DNS เช่น `internal.test → 10.0.0.1`, `*.nip.io`)                         | 400                                                                                                                         | ☐   |
-| SEC-SSRF-06 | userinfo หลอก `https://short.macdev.online@evil.test`, `https://evil.test\@good.test`                     | ตีความ host ถูก (WHATWG URL)                                                                                                  | ☐   |
+| SEC-SSRF-06 | userinfo หลอก `https://short.macdev.online@evil.test`, `https://evil.test\@good.test`, `user:pass@`       | 400 `URL_INVALID` (แอปไม่รับ URL ที่มี user/password หรือ `\`)                                                                    | ☐   |
 | SEC-SSRF-07 | IDN/punycode, ตัวพิมพ์ใหญ่, จุดท้ายโดเมน หลบ blocklist                                                          | ยังโดนบล็อก                                                                                                                   | ☐   |
 | SEC-SSRF-08 | ย่อลิงก์ของเราซ้อน / ลิงก์ shortener อื่นชี้วนกลับมา                                                                 | 400 (โดเมนตัวเอง)                                                                                                            | ☐   |
 | SEC-SSRF-09 | ระบบไม่ fetch ปลายทางเอง (ไม่มี request ออกไปที่ URL ผู้ใช้ ตรวจด้วย nock ว่าไม่มี outbound นอกจาก Safe Browsing/DNS) | ☐                                                                                                                           |
@@ -458,32 +459,33 @@ payload ตัวอย่าง: `<script>alert(1)</script>`, `"><img src=x one
 
 ### 7.1 ตกลงแล้ว (ARCHITECTURE §9, ใส่ใน test case ข้างบนแล้ว)
 
-| เรื่อง                | ข้อตกลง                                                                                                                     | Test ID                                   |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| อีเมลซ้ำตอนสมัคร       | 201 body เดียวกับกรณีปกติ + เมลแจ้งเจ้าของเดิม                                                                                    | API-REG-04, SEC-ENUM-04                   |
-| ยังไม่ยืนยันอีเมล        | ล็อกอินได้, POST /links → 403 `EMAIL_NOT_VERIFIED`                                                                            | API-LOG-03, API-LNK-02, E2E-02            |
-| code/alias          | ไม่แยกตัวพิมพ์ เก็บตัวเล็ก, code base36 7 ตัว, alias `^[a-z0-9_-]{3,32}$` ห้ามขึ้นต้น/ลงท้าย `-` `_`, คำสงวนใน `reserved.ts`            | API-LNK-01, 05–09, API-R-06               |
-| สถานะ redirect      | ลบ (soft) 404 ห้ามใช้ code ซ้ำ, ปิด 410, blocked 410, flagged 200 หน้าเตือน                                                      | API-R-02–05, API-ID-08b                   |
-| Error codes         | `packages/shared/src/errors.ts`                                                                                            | §2.14                                     |
-| limit > 100         | 400 `VALIDATION_ERROR`                                                                                                     | API-LST-02                                |
-| series              | เติม 0 ทุกวัน (Bangkok)                                                                                                       | API-ST-06                                 |
-| Redis ล่ม            | redirect fail-open, auth/สร้างลิงก์ 503, /health redis=down                                                                   | API-R-09, API-LNK-17, API-H-02, SEC-RL-05 |
-| สภาพแวดล้อม          | `dev:stack` (local), service containers (CI), k6 เต็มบน staging                                                             | §0, §5                                    |
-| ล็อกบัญชี (§10.4)      | 423 `ACCOUNT_LOCKED`                                                                                                       | API-LOG-04, SEC-BF                        |
-| ลบบัญชี (§10.3–10.4)  | `POST /me/delete` body `{password}`, code ไป `retiredCodes` ใช้ซ้ำไม่ได้                                                       | API-ME-03–06, SEC-IDOR-08                 |
-| Stats (§10.1)       | breakdown เป็นอาร์เรย์ `[{key,count}]`                                                                                        | API-ST-10                                 |
-| Contract อื่น (§10.4) | 401 `INVALID_CREDENTIALS`, 409 `ALIAS_TAKEN`, `sort` ±createdAt/±clickCount, cookie `refresh_token`, `/health` ok/degraded | API-LOG-01/02, API-LST-06, API-H-01/02    |
+| เรื่อง                | ข้อตกลง                                                                                                                                               | Test ID                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| อีเมลซ้ำตอนสมัคร       | 201 body เดียวกับกรณีปกติ + เมลแจ้งเจ้าของเดิม                                                                                                              | API-REG-04, SEC-ENUM-04                           |
+| ยังไม่ยืนยันอีเมล        | ล็อกอินได้, POST /links → 403 `EMAIL_NOT_VERIFIED`                                                                                                      | API-LOG-03, API-LNK-02, E2E-02                    |
+| code/alias          | ไม่แยกตัวพิมพ์ เก็บตัวเล็ก, code base36 7 ตัว, alias `^[a-z0-9_-]{3,32}$` ห้ามขึ้นต้น/ลงท้าย `-` `_`, คำสงวนใน `reserved.ts`                                      | API-LNK-01, 05–09, API-R-06                       |
+| สถานะ redirect      | ลบ (soft) 404 ห้ามใช้ code ซ้ำ, ปิด 410, blocked 410, flagged 200 หน้าเตือน                                                                                | API-R-02–05, API-ID-08b                           |
+| Error codes         | `packages/shared/src/errors.ts`                                                                                                                      | §2.14                                             |
+| limit > 100         | 400 `VALIDATION_ERROR`                                                                                                                               | API-LST-02                                        |
+| series              | เติม 0 ทุกวัน (Bangkok)                                                                                                                                 | API-ST-06                                         |
+| Redis ล่ม            | redirect fail-open, auth/สร้างลิงก์ 503, /health redis=down                                                                                             | API-R-09, API-LNK-17, API-H-02, SEC-RL-05         |
+| สภาพแวดล้อม          | `dev:stack` (local), service containers (CI), k6 เต็มบน staging                                                                                       | §0, §5                                            |
+| ล็อกบัญชี (§10.4)      | 423 `ACCOUNT_LOCKED`                                                                                                                                 | API-LOG-04, SEC-BF                                |
+| ลบบัญชี (§10.3–10.4)  | `POST /me/delete` body `{password}`, code ไป `retiredCodes` ใช้ซ้ำไม่ได้                                                                                 | API-ME-03–06, SEC-IDOR-08                         |
+| Stats (§10.1)       | breakdown เป็นอาร์เรย์ `[{key,count}]`                                                                                                                  | API-ST-10                                         |
+| Contract อื่น (§10.4) | 401 `INVALID_CREDENTIALS` ตอนล็อกอิน (ลบบัญชีรหัสผิด 403), 409 `ALIAS_TAKEN`, `sort` ±createdAt/±clickCount, cookie `refresh_token`, `/health` ok/degraded | API-LOG-01/02, API-ME-04, API-LST-06, API-H-01/02 |
 
 ### 7.2 คำถามที่เหลือ (ไม่บล็อกการเขียน test plan)
 
 1. ~~`ACCOUNT_LOCKED` 423 หรือ 429~~ ตกลงแล้ว 423 (§10.4)
 2. สุ่ม code ชนครบ 5 ครั้งแล้วตอบอะไร (แนะนำ 503 `SERVICE_UNAVAILABLE` หรือ 500 `INTERNAL_ERROR`)?
 3. ลิงก์ flagged: นับคลิกตอนเปิดหน้าเตือน หรือหลังกดยืนยัน (แนะนำ: หลังกดยืนยัน)?
-4. `/health` ตอน Redis ล่มตอบ HTTP 200 หรือ 503 (มีผลกับ health check ของ Render ที่อาจรีสตาร์ตเครื่องโดยไม่จำเป็น)?
+4. ~~`/health` ตอน Redis ล่ม~~ ตกลงแล้ว: Redis ล่ม 200 degraded, Mongo ล่ม 503 (ไผ่ 2026-12-17)
 5. PLAN.md §1, §5 และ ARCHITECTURE §6 ยังเขียนว่า base62; ขอแก้ให้ตรงกับ §9 กันสับสน
 6. เรื่องเล็ก (P2–P3) ที่แพรจะใช้ค่าที่แนะนำ ถ้าไม่มีใครค้าน: refresh พร้อมกันด้วย cookie เดียว (API-REF-06) ได้ชุดที่ใช้ได้ชุดเดียว, ขอรีเซ็ตใหม่แล้ว token เก่าใช้ไม่ได้ (API-PW-06), PATCH body ว่าง → 400 (API-ID-07), QR ไม่ส่ง format → png (API-QR-02)
-7. `docs/openapi.yaml` ยังเป็น `DELETE /me` และรหัสผิดตอบ 403 `INVALID_CREDENTIALS`; ขอแก้เป็น `POST /me/delete` และสรุปว่ารหัสผิดตอบ 401 หรือ 403 (test ตอนนี้ยอมทั้งคู่)
-8. route redirect อยู่ใต้ `/api/v1` (`/api/v1/r/:code`) หรือ `/r/:code`? test ใช้ `/api/v1/r` เป็นค่าเริ่มต้น เปลี่ยนได้ด้วย `API_TEST_REDIRECT_BASE`
+7. ~~`DELETE /me` ใน openapi~~ แก้แล้วเป็น `POST /me/delete`, รหัสผิด 403 `INVALID_CREDENTIALS`
+8. ~~prefix ของ redirect~~ ตอนนี้ `/api/v1/r/:code` (ดูใหม่หลัง load test ของภูมิ)
+9. ตาราง `blockedDomains` (มีใน schema และ seed) ยังไม่ถูกใช้ตอนตรวจ URL แอปใช้แค่ `URL_BLOCKLIST` จาก env ตั้งใจแบบนี้หรือไม่? (ถ้าจะใช้ตาราง ต้องเพิ่ม test ให้ admin เพิ่มโดเมนได้โดยไม่ต้อง deploy)
 
 ## 8) การรายงานบั๊ก
 
@@ -505,7 +507,7 @@ flowchart LR
 ## 10) Test code (ระยะ 2)
 
 - ที่อยู่: `apps/api/test/api/` ใน branch `test/phase2` (วิธีรันและ contract ที่แอปต้องมีอยู่ใน `README.md` ข้างใน)
-- เขียนตาม contract ก่อนมีโค้ดจริง: suite ข้ามตัวเองจนกว่าจะมี `src/app.module.ts` และ `src/app.setup.ts`
+- เขียนตาม contract ก่อนมีโค้ดจริง แล้วปรับตามโค้ดของบอส: ใช้ `AppModule.forRoot(config)` + `configureApp(app, config)`; endpoint ที่ยังไม่มี (redirect, health) ข้ามเองโดยดู controller ใน `src/` (บังคับรันด้วย `API_TEST_FEATURES=all`)
 - ใช้ Mongo/Redis ชั่วคราวเท่านั้น (mongodb-memory-server, redis-memory-server หรือ service container ใน CI) มีตัวกันใช้ DB ผิดตัวตาม §0
 - บริการภายนอกเป็นของปลอมทั้งหมด (อีเมล, captcha, Safe Browsing, DNS) ผ่าน provider: `MailService`, `CaptchaService`, `SafeBrowsingService`, `DnsResolver`
 
@@ -514,11 +516,11 @@ flowchart LR
 | `infra.test.ts`                         | ตัวกัน DB ผิดตัว (§0), เปิด/ปิด Redis ชั่วคราว                                           |
 | `auth.api.test.ts`                      | API-REG, VER, LOG, REF, PW, ME-01/02/04/05, SEC-RT-01/03, SEC-BF-04, SEC-ENUM-04 |
 | `links.api.test.ts`                     | API-LNK-01–16, API-LST-01–06, API-ID-01–09, API-ID-08b                           |
-| `redirect.api.test.ts`                  | API-R-01–08, R-10, API-H-01                                                      |
+| `redirect.api.test.ts`                  | API-R-01–08, R-10, API-H-01 (รอ controller ของภูมิ)                                |
 | `security/idor.api.test.ts`             | SEC-IDOR-01–07, 09, 11 (04, 05, 07 รอระยะ 3)                                     |
 | `security/nosql.api.test.ts`            | SEC-NOSQL-01–06, API-LST-07                                                      |
 | `security/ssrf.api.test.ts`             | SEC-SSRF-01–08                                                                   |
 | `security/account-deletion.api.test.ts` | API-ME-03, API-ME-06, SEC-IDOR-08, SEC-RT-04                                     |
-| `security/redis-down.api.test.ts`       | API-R-09, API-LNK-17, SEC-RL-05, API-H-02                                        |
+| `security/redis-down.api.test.ts`       | API-LNK-17, SEC-RL-05; API-R-09 และ API-H-02 รอ redirect/health                  |
 
-ยังไม่มี test code: API-LOG-05, API-REF-04 (ต้องใช้ fake time), API-LNK-15b, QR/Stats (ระยะ 3), UI/E2E, k6
+ยังไม่มี test code: API-LOG-05, API-REF-04 (ต้องใช้ fake time), API-LNK-15b, API-H-02 กรณี Mongo ล่ม, QR/Stats (ระยะ 3), UI/E2E, k6

@@ -6,7 +6,6 @@ import {
   createUser,
   describeApi,
   expectError,
-  expectNoLeak,
   mustCreateLink,
   startApi,
   TestUser,
@@ -71,11 +70,10 @@ describeApi('NoSQL injection', () => {
     expectError(res, 401, 'UNAUTHORIZED');
   });
 
-  it('SEC-NOSQL-05: :id that is an operator -> 400/404', async () => {
+  it('SEC-NOSQL-05: :id that is an operator -> 404', async () => {
     for (const id of ['%7B%22%24ne%22%3Anull%7D', '[$ne]=1', 'null']) {
       const res = await ctx.http.get(api(`/links/${id}`)).set(bearer(alice.accessToken));
-      expect([400, 404]).toContain(res.status);
-      expectNoLeak(res);
+      expectError(res, 404, 'NOT_FOUND');
     }
   });
 
