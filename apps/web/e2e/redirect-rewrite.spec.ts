@@ -17,6 +17,8 @@ test.describe('short link rewrite', () => {
     expect(res.status()).toBe(302);
     expect(res.headers()['location']).toBe('https://example.com/landing?utm=e2e');
     expect(res.headers()['x-fake-api-code']).toBe('abc1234');
+    // Only the API's own headers: the web CSP from next.config headers() is not stacked on top.
+    expect(res.headers()['content-security-policy']).toBeUndefined();
   });
 
   test('passes 301 for an alias, upper-case code reaches the API', async ({ request }) => {
