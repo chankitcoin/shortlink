@@ -1,3 +1,4 @@
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import nextConfig from '../next.config';
 import { contentSecurityPolicy, securityHeaders, TURNSTILE_ORIGIN } from '@/lib/security-headers';
 
@@ -53,7 +54,6 @@ describe('web security headers', () => {
 
   it('next.config applies the headers to every page but leaves the proxied API alone', async () => {
     const rules = await nextConfig.headers!();
-    expect(rules).toHaveLength(1);
     const source = new RegExp(`^${rules[0]!.source}$`);
     for (const page of ['/', '/login', '/app/links', '/auth/verify-email']) {
       expect(source.test(page)).toBe(true);
@@ -65,5 +65,22 @@ describe('web security headers', () => {
     expect(byKey['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
     expect(byKey['Permissions-Policy']).toContain('camera=()');
     expect(byKey['Content-Security-Policy']).toContain("frame-ancestors 'none'");
+  });
+
+  it('SEC-EV-04 only /auth/* (tokens in the URL) sends no referrer at all', async () => {
+    const rules = await nextConfig.headers!();
+    // Next applies the rules in order; the last one that matches a path wins per header.
+    const policy = (path: string) =>
+      rules
+        .filter((r) => getPathMatch(r.source)(path))
+        .flatMap((r) => r.headers)
+        .filter((h) => h.key === 'Referrer-Policy')
+        .at(-1)?.value;
+    for (const path of ['/auth/verify-email', '/auth/reset-password', '/auth/forgot-password']) {
+      expect(policy(path)).toBe('no-referrer');
+    }
+    for (const path of ['/', '/login', '/app/links', '/authors']) {
+      expect(policy(path)).toBe('strict-origin-when-cross-origin');
+    }
   });
 });
