@@ -8,8 +8,9 @@ import { DEMO, captchaSolved, expect, login, test } from './fixtures';
 interface Fault {
   path: string;
   method?: string;
-  status: number;
-  code: string;
+  status?: number;
+  code?: string;
+  delayMs?: number;
 }
 
 /** Slow enough for the disabled button to be painted, which is when the browser drops the focus. */
@@ -241,6 +242,116 @@ test.describe('links: focus after a failed request', () => {
       });
     });
   }
+});
+
+/** Only slow, so the disabled or loading state is painted; the normal mock then answers. */
+const slow = { path: '^/links/', delayMs: 300 };
+
+test.describe('links: focus after a request that worked', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/login?next=%2Fapp%2Flinks');
+    await login(page, DEMO);
+    await page.getByRole('main').getByRole('link', { name: 'promo', exact: true }).click();
+    await expect(page.getByRole('button', { name: /แบบ PNG$/ })).toBeVisible();
+    await setFault(page, slow);
+  });
+
+  test('turn a link off and on again', async ({ page }) => {
+    const toggle = page.getByRole('button', { name: /^(ปิด|เปิด)ใช้งาน$/ });
+    await toggle.focus();
+    for (const next of ['เปิดใช้งาน', 'ปิดใช้งาน']) {
+      await page.keyboard.press('Enter');
+      await expect(toggle).toBeDisabled();
+      await expect(toggle).toBeEnabled();
+      await expect(toggle).toHaveText(next);
+      await expect(toggle).toBeFocused();
+    }
+  });
+
+  test('QR downloads, also twice in a row', async ({ page }) => {
+    for (const format of ['PNG', 'PNG', 'SVG']) {
+      const button = page.getByRole('button', { name: `ดาวน์โหลด QR Code แบบ ${format}` });
+      const download = page.waitForEvent('download');
+      await button.press('Enter');
+      await expect(button).toBeDisabled();
+      await download;
+      await expect(button).toBeEnabled();
+      await expect(button).toBeFocused();
+    }
+  });
+
+  test('the focus is not pulled back when the user moved on', async ({ page }) => {
+    const toggle = page.getByRole('button', { name: /^(ปิด|เปิด)ใช้งาน$/ });
+    const edit = page.getByRole('button', { name: 'แก้ไข', exact: true });
+    await toggle.press('Enter');
+    await expect(toggle).toBeDisabled();
+    await edit.focus();
+    await expect(toggle).toBeEnabled();
+    await expect(edit).toBeFocused();
+
+    const png = page.getByRole('button', { name: /แบบ PNG$/ });
+    await png.press('Enter');
+    await expect(png).toBeDisabled();
+    await edit.focus();
+    await expect(png).toBeEnabled();
+    await expect(edit).toBeFocused();
+  });
+});
+
+test.describe('QR preview: focus after "ลองใหม่"', () => {
+  const openPreview = {
+    page: async (page: Page) => {
+      await page.getByRole('main').getByRole('link', { name: 'promo', exact: true }).click();
+      return page.getByRole('main');
+    },
+    dialog: async (page: Page) => {
+      const row = page.getByTestId('link-row').first();
+      await row.getByRole('button', { name: /^QR Code ของ/ }).click();
+      return page.getByTestId('qr-dialog');
+    },
+  };
+
+  for (const place of ['page', 'dialog'] as const) {
+    test(`${place}: fails again, then works`, async ({ page }) => {
+      await page.goto('/login?next=%2Fapp%2Flinks');
+      await login(page, DEMO);
+      await expect(page.getByTestId('link-row').first()).toBeVisible();
+      await setFault(page, unavailable('/qr$', 'GET'));
+      const scope = await openPreview[place](page);
+      const retry = scope.getByTestId('qr-error').getByRole('button', { name: 'ลองใหม่' });
+      const loading = scope.getByText('กำลังโหลด QR Code');
+      await expect(retry).toBeVisible();
+      // The first failure comes from opening the page, not from a button: leave the focus alone.
+      await expect(retry).not.toBeFocused();
+
+      await retry.focus();
+      for (let i = 0; i < 2; i++) {
+        await page.keyboard.press('Enter');
+        await expect(loading).toBeAttached();
+        await expect(retry).toBeFocused();
+      }
+
+      await setFault(page, slow);
+      await page.keyboard.press('Enter');
+      await expect(loading).toBeAttached();
+      await expect(scope.getByRole('img', { name: /^QR Code ของลิงก์/ })).toBeVisible();
+      await expect(scope.getByRole('button', { name: /แบบ PNG$/ })).toBeFocused();
+    });
+  }
+
+  test('the focus is not pulled back when the user moved on', async ({ page }) => {
+    await page.goto('/login?next=%2Fapp%2Flinks');
+    await login(page, DEMO);
+    await expect(page.getByTestId('link-row').first()).toBeVisible();
+    await setFault(page, unavailable('/qr$', 'GET'));
+    const main = await openPreview.page(page);
+    await main.getByTestId('qr-error').getByRole('button', { name: 'ลองใหม่' }).press('Enter');
+    await expect(main.getByText('กำลังโหลด QR Code')).toBeAttached();
+    const edit = main.getByRole('button', { name: 'แก้ไข', exact: true });
+    await edit.focus();
+    await expect(main.getByTestId('qr-error')).toBeVisible();
+    await expect(edit).toBeFocused();
+  });
 });
 
 test('delete account dialog: focus after a failed request', async ({ page }) => {

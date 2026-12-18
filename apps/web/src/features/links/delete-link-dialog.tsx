@@ -12,7 +12,7 @@ import {
 import { FormError } from '@/features/auth/form-error';
 import { ApiError } from '@/lib/api/client';
 import { linksApi, type Link } from '@/lib/api/links';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 
 export function DeleteLinkDialog({
   link,
@@ -29,7 +29,7 @@ export function DeleteLinkDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const retryRef = useRetryFocus(error !== null && !busy);
+  const retryRef = useReturnFocus(error !== null && !busy);
 
   useEffect(() => {
     if (open) setError(null);

@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { PENDING_EMAIL_KEY } from '@/lib/auth/pending-email';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { registerSchema, type RegisterInput } from './schemas';
@@ -34,7 +34,7 @@ export function RegisterForm() {
     resolver: zodResolver(registerSchema),
     defaultValues: { name: '', email: '', password: '' },
   });
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);

@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/auth-provider';
 import { safeNextPath } from '@/lib/safe-next';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { loginSchema, type LoginInput } from './schemas';
@@ -35,7 +35,7 @@ export function LoginForm() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
     setError(null);
