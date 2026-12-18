@@ -2,7 +2,7 @@
 
 วันที่ 2026-12-18 · ฐาน: `main` a5ec9b9 (รวม #23, #24, #29, #30, #31, #32 แล้ว)
 
-**สรุป:** ไม่พบบัคระดับ High หรือ Critical ที่ยังค้าง บัค 4 จุดที่พบในรอบนี้ และช่องโหว่จากรีวิวความปลอดภัย (#32) แก้และ merge แล้ว **ยังปิดระยะ 4 ไม่ได้** เพราะยังไม่มี staging และมีข้อ P1 ที่ตรวจได้แค่บางส่วน (§3)
+**สรุป:** ไม่พบบัคระดับ High หรือ Critical ที่ยังค้าง บัคที่พบ 6 จุด: merge แล้ว 4 อีก 2 แก้แล้วรอ merge (#40) ช่องโหว่จากรีวิวความปลอดภัย (#32) merge แล้ว **ยังปิดระยะ 4 ไม่ได้** เพราะยังไม่มี staging และ #33, #40 ยังไม่ merge
 
 ## 1) ผลที่รันจริง
 
@@ -26,6 +26,8 @@ Load test (k6) เป็นงานของเจ็ท ไม่รวมใ�
 | B-2 | กดส่งฟอร์มสมัครก่อน JS โหลดเสร็จ ชื่อ อีเมล และรหัสผ่านไปอยู่ใน URL (ลืมรหัสผ่านหลุดอีเมล) | Medium     | merge แล้ว (#29)              |
 | B-3 | ชื่อลิงก์ยาวไม่มีเว้นวรรค ทำให้หน้า `/app` และหน้าลิงก์เลื่อนแนวนอนที่ 375px              | Low/Medium | merge แล้ว (#31)              |
 | B-4 | ค้นหาด้วย alias ไม่เจอ (UI-LNK-02)                                           | Medium     | merge แล้ว (#21), E2E-04 ยืนยัน |
+| B-5 | เมนูแบบ dropdown ไม่มีกรอบ focus เมื่อใช้คีย์บอร์ด มีแค่พื้นหลังจาง (UI-A11Y-03)        | Low/Medium | แก้ใน #40, รอ merge           |
+| B-6 | ตัวเลขแกนกราฟถูกตัดขอบตั้งแต่หกหลัก เช่น 1,400,000 (UI-CH-05)                     | Low        | แก้ใน #40, รอ merge           |
 
 ### รีวิวความปลอดภัยข้ามส่วน (ภูมิ, #32, merge แล้ว)
 
@@ -59,18 +61,23 @@ Load test (k6) เป็นงานของเจ็ท ไม่รวมใ�
 
 ### ZAP: alert ที่เหลือ
 
-จำนวนจริงจาก [run 50264056012](https://github.com/chankitcoin/shortlink/actions/runs/50264056012) บน `main` a5ec9b9 เทียบกับ run 50255550017 ก่อนมี #29 จำนวน = หน้าที่พบ
+จำนวน = หน้าที่พบ ZAP รายงานสูงสุดราว 5 หน้าต่อ alert จึงใช้เทียบแนวโน้ม ไม่ใช่จำนวนหน้าทั้งหมด
 
-| ระดับ                  | Alert                            | ก่อน #29 | ตอนนี้  | การจัดการ                                 |
-| --------------------- | -------------------------------- | ------- | ----- | ---------------------------------------- |
-| Medium                | CSP `script-src 'unsafe-inline'` | 5       | 4     | ไม่รับ, แก้ด้วย nonce ใน #33                 |
-| Medium                | CSP `style-src 'unsafe-inline'`  | 5       | 5     | ยอมรับ (คำตัดสินข้างบน)                      |
-| Medium (ความมั่นใจ Low) | ฟอร์มไม่มี anti-CSRF token          | 0       | 2     | false positive, เสนอยอมรับ (ดูข้างล่าง)      |
-| Low                   | ไม่มี Cross-Origin-Embedder-Policy | 4       | 3     | ยอมรับ                                    |
-| Low                   | ไม่มี Cross-Origin-Resource-Policy | 5       | 5     | ยอมรับ                                    |
-| Info                  | ข้อมูลสำคัญใน URL (10024)           | 2       | **0** | B-2 แก้แล้ว; #37 ทำให้ alert นี้ fail ถ้ากลับมา |
-| Info                  | Non-storable content             | 2       | 2     | ไม่ต้องแก้                                  |
-| Info                  | Storable and cacheable content   | 5       | 5     | ไม่ต้องแก้, เป็นหน้าสาธารณะ                   |
+- **ก่อน #29:** run 50255550017
+- **main a5ec9b9:** [run 50264056012](https://github.com/chankitcoin/shortlink/actions/runs/50264056012)
+- **a5ec9b9 + #33:** [run 50266401944](https://github.com/chankitcoin/shortlink/actions/runs/50266401944) (บน PR ยังไม่ใช่ main)
+
+| ระดับ                  | Alert                             | ก่อน #29 | main  | + #33 | การจัดการ                                       |
+| --------------------- | --------------------------------- | ------- | ----- | ----- | ---------------------------------------------- |
+| Medium                | CSP `script-src 'unsafe-inline'`  | 5       | 4     | **1** | เหลือเฉพาะ `/sitemap.xml` ซึ่งเป็นหน้า 404 ที่ไผ่ยอมรับ |
+| Medium                | CSP `style-src 'unsafe-inline'`   | 5       | 5     | 5     | ยอมรับ                                          |
+| Medium (ความมั่นใจ Low) | ฟอร์มไม่มี anti-CSRF token           | 0       | 2     | 5     | false positive, เสนอยอมรับ (ดูข้างล่าง)            |
+| Low                   | ไม่มี Cross-Origin-Embedder-Policy  | 4       | 3     | 2     | ยอมรับ                                          |
+| Low                   | ไม่มี Cross-Origin-Resource-Policy  | 5       | 5     | 5     | ยอมรับ                                          |
+| Info                  | ข้อมูลสำคัญใน URL (10024)            | 2       | **0** | 0     | B-2 แก้แล้ว; #37 ทำให้ alert นี้ fail ถ้ากลับมา       |
+| Info                  | Authentication request identified | 0       | 0     | 1     | แค่บอกว่าเจอหน้า login                            |
+| Info                  | Non-storable content              | 2       | 2     | 5     | ผลของ #33: HTML เก็บ cache ไม่ได้แล้ว              |
+| Info                  | Storable and cacheable content    | 5       | 5     | 5     | ไม่ต้องแก้                                        |
 
 Alert anti-CSRF เพิ่งขึ้นเพราะ #29 เปลี่ยนฟอร์มเป็น `method=post` (ZAP ไม่เตือนฟอร์มแบบ get) ฟอร์มจริงส่งด้วย JavaScript ไปที่ API ซึ่งมี `SameOriginGuard` ตรวจ Origin ส่วน POST ตรงไปที่หน้าเว็บไม่เปลี่ยนข้อมูลใด
 
@@ -80,34 +87,33 @@ Alert anti-CSRF เพิ่งขึ้นเพราะ #29 เปลี่�
 
 ### มี test แล้ว แต่ไม่ได้อ้าง ID
 
-| ID                                      | Test จริง                                                                          |
-| --------------------------------------- | --------------------------------------------------------------------------------- |
-| API-REF-04, API-PW-06, API-ME-05        | `auth.e2e.test.ts`, `auth.api.test.ts`                                            |
-| API-ME-06                               | `security/account-deletion.api.test.ts`, `links.e2e.test.ts` (LNK-06)             |
-| API-ST-07, 11–19                        | `stats.e2e.test.ts`, `idor.api.test.ts`                                           |
-| SEC-NOSQL-07                            | `database-module.test.ts`, `owned-repository.test.ts`                             |
-| SEC-HDR-01, SEC-CORS-01, SEC-RT-02      | `security/http-hardening.api.test.ts`, `auth.e2e.test.ts`                         |
-| SEC-RL-06                               | `redirect-redis-down.test.ts`, `redirect.e2e.test.ts`                             |
-| API-R-11                                | `e2e/redirect-rewrite.spec.ts`, `short-code-route.test.ts`                        |
-| UI-TH-01, 02                            | `e2e/theme.spec.ts`                                                               |
-| UI-LNK-01, 03, 04, 06, 07, UI-DB-02, 03 | `e2e/links.spec.ts`, `e2e/states.spec.ts`, `links.test.tsx`, `dashboard.test.tsx` |
-| E2E-01, 05 / E2E-09                     | `flow.spec.ts`, `content.spec.ts` / `account.spec.ts`                             |
-| SEC-XSS-01, 03, 04, 06                  | `content.spec.ts` (#31); อีเมลไม่ใส่ชื่อผู้ใช้                                            |
+| ID                                      | Test จริง                                                                                                          |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| API-REF-04, API-PW-06, API-ME-05        | `auth.e2e.test.ts`, `auth.api.test.ts`                                                                            |
+| API-ME-06                               | `security/account-deletion.api.test.ts`, `links.e2e.test.ts` (LNK-06)                                             |
+| API-ST-07, 11–19                        | `stats.e2e.test.ts`, `idor.api.test.ts`                                                                           |
+| SEC-NOSQL-07                            | `database-module.test.ts`, `owned-repository.test.ts`                                                             |
+| SEC-HDR-01, SEC-CORS-01, SEC-RT-02      | `security/http-hardening.api.test.ts`, `auth.e2e.test.ts`                                                         |
+| SEC-RL-06                               | `redirect-redis-down.test.ts`, `redirect.e2e.test.ts`                                                             |
+| API-R-11                                | `e2e/redirect-rewrite.spec.ts`, `short-code-route.test.ts`                                                        |
+| UI-TH-01, 02                            | `e2e/theme.spec.ts`                                                                                               |
+| UI-LNK-01, 03, 04, 06, 07, UI-DB-02, 03 | `e2e/links.spec.ts`, `e2e/states.spec.ts`, `links.test.tsx`, `dashboard.test.tsx`                                 |
+| E2E-01, 05 / E2E-09                     | `flow.spec.ts`, `content.spec.ts` / `account.spec.ts`                                                             |
+| SEC-XSS-01, 03, 04, 06                  | `content.spec.ts` (#31); อีเมลไม่ใส่ชื่อผู้ใช้                                                                            |
+| UI-A11Y-02, 03, UI-CH-01, 02, 04, 05    | `e2e/contrast-states.spec.ts` (#40, รอ merge): สี hover/focus/ขอบ กราฟ tooltip และป้ายแกน ทั้งสองธีม ผ่าน 36/36 (3 รอบ) |
 
 ### ตรวจได้บางส่วน หรือยังไม่มี test
 
-| ID               | สิ่งที่ขาด                                                                                                | ระดับงาน |
-| ---------------- | ----------------------------------------------------------------------------------------------------- | ------- |
-| UI-A11Y-02, 03   | axe ตรวจสถานะปกติ ไม่ได้วัดสี hover/focus และเส้นขอบ; คู่สีของ token คำนวณไว้ใน `design/contrast.md`            | P1      |
-| UI-CH-01, 02, 04 | ตรวจสีกราฟตามธีมและการล้นจอแล้ว ยังไม่วัด contrast ของเส้น/tooltip และป้ายแกนทับกัน                              | P1      |
-| UI-CH-03, 05     | มี empty state แล้ว ยังไม่ตรวจหลายหมวดและตัวเลขหลักล้านบนหน้าจอ                                               | P2      |
-| UI-TH-05         | ไม่มี visual baseline มีแต่ภาพหน้าจอให้คนดู                                                                  | P2      |
-| API-ST-20        | ยังไม่วัดความเร็วที่ 100,000 คลิก                                                                            | P3      |
-| API-VER-06       | rate limit 10/นาที/IP ทดสอบผ่าน login ไม่ได้ยิง resend โดยตรง                                              | P2      |
-| UI-ERR-02        | ฟอร์มบอกกฎ 3–32 ตัวแล้ว แต่**ไม่มีตัวอย่าง shortUrl ตัวเล็ก**ตามแผน (ตรวจจากโค้ด); ระบบเก็บเป็นตัวเล็กถูกต้อง ระดับ Low | P2      |
-| SEC-XSS-02       | ตรวจ top links แล้ว ไม่ได้ตรวจ tooltip ของกราฟ                                                           | -       |
-| SEC-MISC-01, 04  | CI ยังไม่รัน gitleaks และ `npm audit`; audit รันมือได้ 0                                                    | -       |
-| SEC-XSS-08       | ไม่พบ `dangerouslySetInnerHTML` ในโค้ดเว็บ (ตรวจมือ) CI ยังไม่ตรวจให้                                        | -       |
+| ID              | สิ่งที่ขาด                                                                                                | ระดับงาน |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ------- |
+| UI-CH-03        | มี empty state แล้ว ยังไม่ตรวจหลายหมวดบนหน้าจอ                                                             | P2      |
+| UI-TH-05        | ไม่มี visual baseline มีแต่ภาพหน้าจอให้คนดู                                                                  | P2      |
+| API-ST-20       | ยังไม่วัดความเร็วที่ 100,000 คลิก                                                                            | P3      |
+| API-VER-06      | rate limit 10/นาที/IP ทดสอบผ่าน login ไม่ได้ยิง resend โดยตรง                                              | P2      |
+| UI-ERR-02       | ฟอร์มบอกกฎ 3–32 ตัวแล้ว แต่**ไม่มีตัวอย่าง shortUrl ตัวเล็ก**ตามแผน (ตรวจจากโค้ด); ระบบเก็บเป็นตัวเล็กถูกต้อง ระดับ Low | P2      |
+| SEC-XSS-02      | ตรวจ top links แล้ว ไม่ได้ตรวจ tooltip ของกราฟ                                                           | -       |
+| SEC-MISC-01, 04 | CI ยังไม่รัน gitleaks และ `npm audit`; audit รันมือได้ 0                                                    | -       |
+| SEC-XSS-08      | ไม่พบ `dangerouslySetInnerHTML` ในโค้ดเว็บ (ตรวจมือ) CI ยังไม่ตรวจให้                                        | -       |
 
 ## 4) ยังทดสอบไม่ได้เพราะไม่มี staging
 
@@ -121,6 +127,6 @@ Alert anti-CSRF เพิ่งขึ้นเพราะ #29 เปลี่�
 
 ## 5) ขั้นต่อไป
 
-1. Merge #33 แล้วสแกน ZAP ยืนยันว่า `script-src 'unsafe-inline'` หายจากหน้าปกติ
-2. ปิด UI-A11Y-02/03 และ UI-CH-01/02/04 ด้วย test วัดสีจริง ก่อนปิดระยะ 4
+1. Merge #33, #37 และ #40 (#40 ปิด P1 ที่เหลือ: UI-A11Y-02/03 และ UI-CH-01/02/04)
+2. ไผ่ยืนยันว่ารับ alert anti-CSRF เป็น false positive ได้
 3. เมื่อผู้ใช้อนุมัติ staging ให้ทดสอบ §4
