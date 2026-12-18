@@ -62,10 +62,13 @@ export class JwtAuthGuard implements CanActivate {
 /** Use after JwtAuthGuard on routes that need a confirmed email, e.g. POST /links (§9.2). */
 @Injectable()
 export class EmailVerifiedGuard implements CanActivate {
+  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
+
   canActivate(ctx: ExecutionContext): boolean {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     if (!req.user) throw new ApiError('UNAUTHORIZED');
-    if (!req.user.emailVerified) {
+    // Without mail nobody can verify. The account stays unverified, so the rule is back with mail.
+    if (!req.user.emailVerified && this.config.mailProvider !== 'none') {
       throw new ApiError('EMAIL_NOT_VERIFIED', 'Verify your email address before creating links');
     }
     return true;

@@ -45,6 +45,19 @@ case "$cmd" in
     [ -d "$SRC/.git" ] || { echo "no git clone at $SRC (set SHORTLINK_SRC)" >&2; exit 1; }
     [ -f "$ENV_DIR/web.env" ] || { echo "missing $ENV_DIR/web.env (API_URL is read at build time)" >&2; exit 1; }
     [ -z "${NO_FETCH:-}" ] && git -C "$SRC" fetch -q origin
+    # What will be baked into the web bundle; check-public.sh compares it with the running API.
+    marks="$(set -a; . "$ENV_DIR/web.env"; set +a
+      for n in NEXT_PUBLIC_LOCAL_ONLY_MODE NEXT_PUBLIC_WITHOUT_KEYS NEXT_PUBLIC_EMAIL_OFF; do
+        case "${!n:-}" in ''|true|false) ;; *) echo "$n must be true, false or empty" >&2; exit 1 ;; esac
+      done
+      if [ "${NEXT_PUBLIC_LOCAL_ONLY_MODE:-}" = true ] && [ "${NEXT_PUBLIC_WITHOUT_KEYS:-}" = true ]; then
+        echo "NEXT_PUBLIC_LOCAL_ONLY_MODE and NEXT_PUBLIC_WITHOUT_KEYS cannot both be true" >&2; exit 1; fi
+      if [ "${NEXT_PUBLIC_LOCAL_ONLY_MODE:-}" = true ]; then mode=local-only
+      elif [ "${NEXT_PUBLIC_WITHOUT_KEYS:-}" = true ]; then mode=public-without-keys
+      elif [ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]; then mode=no-site-key
+      else mode=public; fi
+      [ "${NEXT_PUBLIC_EMAIL_OFF:-}" = true ] && email=off || email=on
+      echo "mode=$mode email=$email")"
     sha="$(git -C "$SRC" rev-parse --short=8 "$ref")"
     id="$(date -u +%Y%m%d-%H%M%S)-$sha"
     mkdir -p "$REL"; tmp="$REL/.building-$id"; rm -rf "$tmp"; mkdir "$tmp"
@@ -60,10 +73,7 @@ case "$cmd" in
     )
     mkdir -p "$tmp/apps/web/.next/cache"
     [ -f "$tmp/apps/api/dist/main.js" ] && [ -d "$tmp/apps/web/.next" ] || { echo "build output missing" >&2; exit 1; }
-    # What was baked into the web bundle; check-public.sh lets only mode=public go online.
-    mode="$(set -a; . "$ENV_DIR/web.env"; set +a
-      if [ "${NEXT_PUBLIC_LOCAL_ONLY_MODE:-}" = true ]; then echo local-only; elif [ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]; then echo no-site-key; else echo public; fi)"
-    echo "$ref $sha $(date -u +%FT%TZ) mode=$mode" >"$tmp/RELEASE"
+    echo "$ref $sha $(date -u +%FT%TZ) $marks" >"$tmp/RELEASE"
     mv "$tmp" "$REL/$id"; trap - ERR
     echo "$id"
     ;;

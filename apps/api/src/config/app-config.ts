@@ -36,9 +36,10 @@ export interface AppConfig {
   jwtAccessSecret: string;
   refreshTokenSecret: string;
   ipHashSecret: string;
-  /** null only in local-only mode: CAPTCHA is off. */
+  /** null only in local-only mode and with PUBLIC_WITHOUT_KEYS: CAPTCHA is off. */
   turnstileSecret: string | null;
-  mailProvider: 'console' | 'memory' | 'smtp';
+  /** 'none' = no mail at all: email verification is not asked for, password reset is off. */
+  mailProvider: 'none' | 'console' | 'memory' | 'smtp';
   /** Set only when mailProvider is 'smtp'. */
   smtp: SmtpConfig | null;
   /**
@@ -47,7 +48,12 @@ export interface AppConfig {
    * request that came through a public address (common/local-only.ts).
    */
   localOnly: boolean;
-  /** Google Safe Browsing v4 key. null (dev/test or local-only mode) = no real lookup, every URL counts as safe. */
+  /**
+   * PUBLIC_WITHOUT_KEYS=true: the owner chose to open the site to the public without CAPTCHA and Safe
+   * Browsing. Sign-up and new links then get tighter limits per IP (rate-limit/public-limits.ts).
+   */
+  publicWithoutKeys: boolean;
+  /** Google Safe Browsing v4 key. null (dev/test or either mode above) = no real lookup, every URL counts as safe. */
   safeBrowsingApiKey: string | null;
   /** Extra blocked domains (subdomains included), from URL_BLOCKLIST, normalised to ASCII lower-case. */
   urlBlocklist: string[];
@@ -148,19 +154,19 @@ const MUST_BE_REAL = [
   'SMTP_USER',
   'SMTP_PASS',
 ];
-/** Not read in local-only mode, so a placeholder may stay there until the mode is switched off. */
-const KEYS_OFF_IN_LOCAL_ONLY = ['TURNSTILE_SECRET', 'SAFE_BROWSING_API_KEY'];
+/** Not read while a mode without keys is on, so a placeholder may stay there until it is switched off. */
+const OPTIONAL_KEYS = ['TURNSTILE_SECRET', 'SAFE_BROWSING_API_KEY'];
 
 function refusePlaceholders(env: NodeJS.ProcessEnv, names: string[]): void {
   const bad = names.filter((name) => PLACEHOLDER.test(env[name] ?? ''));
   if (bad.length) throw new ConfigError(`${bad.join(', ')} still has the example value CHANGE_ME`);
 }
 
-function localOnlyMode(env: NodeJS.ProcessEnv): boolean {
-  const raw = env.LOCAL_ONLY_MODE;
+function explicitFlag(env: NodeJS.ProcessEnv, name: string): boolean {
+  const raw = env[name];
   if (!raw || raw === 'false') return false;
   // A typo must not decide whether the protections are on.
-  if (raw !== 'true') throw new ConfigError('LOCAL_ONLY_MODE must be true, false or empty');
+  if (raw !== 'true') throw new ConfigError(`${name} must be true, false or empty`);
   return true;
 }
 
@@ -176,10 +182,15 @@ function requireLoopback(name: string, host: string | undefined): void {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = env.NODE_ENV || 'development';
   const isProduction = nodeEnv === 'production';
-  const localOnly = localOnlyMode(env);
-  refusePlaceholders(env, localOnly ? MUST_BE_REAL : [...MUST_BE_REAL, ...KEYS_OFF_IN_LOCAL_ONLY]);
+  const localOnly = explicitFlag(env, 'LOCAL_ONLY_MODE');
+  const publicWithoutKeys = explicitFlag(env, 'PUBLIC_WITHOUT_KEYS');
+  if (localOnly && publicWithoutKeys) {
+    throw new ConfigError('LOCAL_ONLY_MODE and PUBLIC_WITHOUT_KEYS cannot both be true');
+  }
+  const withoutKeys = localOnly || publicWithoutKeys;
+  refusePlaceholders(env, withoutKeys ? MUST_BE_REAL : [...MUST_BE_REAL, ...OPTIONAL_KEYS]);
 
-  const turnstileSecret = localOnly
+  const turnstileSecret = withoutKeys
     ? null
     : env.TURNSTILE_SECRET || (isProduction ? '' : TURNSTILE_TEST_SECRET_PASS);
   if (turnstileSecret === '') throw new ConfigError('TURNSTILE_SECRET must be set in production');
@@ -194,15 +205,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!mailProvider) {
     throw new ConfigError('MAIL_PROVIDER must be set in production');
   }
-  if (!['console', 'memory', 'smtp'].includes(mailProvider)) {
+  if (!['none', 'console', 'memory', 'smtp'].includes(mailProvider)) {
     throw new ConfigError(`MAIL_PROVIDER "${mailProvider}" is not supported`);
   }
   if (isProduction && mailProvider === 'memory') {
     throw new ConfigError('MAIL_PROVIDER=memory is for tests only');
   }
 
-  const safeBrowsingApiKey = localOnly ? null : env.SAFE_BROWSING_API_KEY || null;
-  if (isProduction && !localOnly && !safeBrowsingApiKey) {
+  if (publicWithoutKeys && mailProvider === 'console') {
+    throw new ConfigError(
+      'MAIL_PROVIDER=console sends nothing, so visitors could never verify their email: use none or smtp with PUBLIC_WITHOUT_KEYS=true',
+    );
+  }
+
+  const safeBrowsingApiKey = withoutKeys ? null : env.SAFE_BROWSING_API_KEY || null;
+  if (isProduction && !withoutKeys && !safeBrowsingApiKey) {
     throw new ConfigError('SAFE_BROWSING_API_KEY must be set in production');
   }
 
@@ -214,6 +231,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     requireLoopback('APP_URL', new URL(appUrl).hostname);
     requireLoopback('API_URL', new URL(apiUrl).hostname);
     requireLoopback('API_HOST', host);
+  }
+
+  const proxy = trustProxy(env.TRUST_PROXY, isProduction);
+  if (isProduction && publicWithoutKeys && (proxy === false || proxy === 0)) {
+    // The limits per IP are the main protection left; without this all visitors share one IP.
+    throw new ConfigError('TRUST_PROXY must be set (loopback) with PUBLIC_WITHOUT_KEYS=true');
   }
 
   const jwtAccessSecret = secret(env, 'JWT_ACCESS_SECRET');
@@ -238,10 +261,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ipHashSecret,
     turnstileSecret,
     localOnly,
+    publicWithoutKeys,
     mailProvider,
     smtp: mailProvider === 'smtp' ? loadSmtpConfig(env) : null,
     safeBrowsingApiKey,
     urlBlocklist: parseBlocklist(env.URL_BLOCKLIST),
-    trustProxy: trustProxy(env.TRUST_PROXY, isProduction),
+    trustProxy: proxy,
   };
 }

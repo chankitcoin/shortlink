@@ -25,8 +25,8 @@ export class TurnstileVerifier extends CaptchaVerifier {
   async verify(token: string, ip: string, action: CaptchaAction): Promise<boolean> {
     if (!token || token.length > 2048) return false;
     const secret = this.config.turnstileSecret;
-    // Config allows this only with loopback URLs, and public requests never get here (local-only.ts).
-    if (secret === null) return this.config.localOnly;
+    // Only two explicit modes run without a secret: local-only and PUBLIC_WITHOUT_KEYS.
+    if (secret === null) return this.config.localOnly || this.config.publicWithoutKeys;
     try {
       const res = await fetch(SITEVERIFY, {
         method: 'POST',

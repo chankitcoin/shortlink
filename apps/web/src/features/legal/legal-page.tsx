@@ -1,4 +1,5 @@
 import { Alert } from '@/components/ui/alert';
+import { LEGAL } from '@/lib/env';
 
 /** A fact only the owner can give (company, contact, law). Never fill one in by guessing. */
 export function ToFill({ children }: { children: string }) {
@@ -11,6 +12,22 @@ export function ToFill({ children }: { children: string }) {
     </mark>
   );
 }
+
+const OWNER_FACTS: Record<keyof typeof LEGAL, string> = {
+  name: 'ชื่อผู้ให้บริการ',
+  contact: 'ช่องทางติดต่อ',
+  effectiveDate: 'วันที่เริ่มใช้',
+  hosting: 'ชื่อผู้ให้บริการเซิร์ฟเวอร์และประเทศที่เก็บข้อมูล',
+  minAge: 'อายุขั้นต่ำ',
+  law: 'กฎหมายที่ใช้',
+};
+
+/** The owner's value from NEXT_PUBLIC_LEGAL_*, or a visible gap. */
+export function OwnerFact({ of }: { of: keyof typeof LEGAL }) {
+  return LEGAL[of] ? <>{LEGAL[of]}</> : <ToFill>{OWNER_FACTS[of]}</ToFill>;
+}
+
+const isDraft = Object.values(LEGAL).some((value) => !value);
 
 export function LegalPage({
   title,
@@ -26,9 +43,11 @@ export function LegalPage({
       <header className="space-y-3">
         <h1 className="text-3xl leading-snug font-semibold">{title}</h1>
         <p className="text-sm text-muted-foreground">
-          มีผลตั้งแต่ <ToFill>วันที่เริ่มใช้</ToFill>
+          มีผลตั้งแต่ <OwnerFact of="effectiveDate" />
         </p>
-        <Alert variant="warning">ฉบับร่าง ยังไม่มีผลบังคับใช้ จุดที่เขียนว่า “ต้องเติม” รอข้อมูลจากผู้ให้บริการ</Alert>
+        {isDraft && (
+          <Alert variant="warning">ฉบับร่าง ยังไม่มีผลบังคับใช้ จุดที่เขียนว่า “ต้องเติม” รอข้อมูลจากผู้ให้บริการ</Alert>
+        )}
         <p>{intro}</p>
       </header>
       {children}

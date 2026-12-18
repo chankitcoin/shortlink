@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
+import { EMAIL_OFF } from '@/lib/env';
 import { PENDING_EMAIL_KEY } from '@/lib/auth/pending-email';
 import { useReturnFocus } from '@/lib/use-return-focus';
 import { AuthCard } from './auth-card';
@@ -71,6 +72,11 @@ export function RegisterForm() {
         >
           <PasswordInput autoComplete="new-password" {...register('password')} />
         </FormField>
+        {EMAIL_OFF && (
+          <p className="text-sm text-muted-foreground">
+            เก็บรหัสผ่านไว้ให้ดี ตอนนี้เว็บยังไม่ส่งอีเมล จึงตั้งรหัสผ่านใหม่เองไม่ได้ถ้าลืม
+          </p>
+        )}
         <Captcha key={captchaKey} action="register" onToken={setCaptchaToken} />
         <FormError message={error} />
         {/* New tab, so the form is not lost. */}

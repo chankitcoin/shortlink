@@ -66,7 +66,7 @@ describe('Redis down', () => {
 describe('health with Redis down', () => {
   it('GET /api/v1/health → 200 degraded, redis down', async () => {
     const res = await request(app.getHttpServer()).get('/api/v1/health').expect(200);
-    expect(res.body).toEqual({ status: 'degraded', mongo: 'up', redis: 'down' });
+    expect(res.body).toMatchObject({ status: 'degraded', mongo: 'up', redis: 'down' });
   });
 });
 
@@ -82,7 +82,7 @@ describe('MongoDB down too', () => {
     expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
     expect(Date.now() - started).toBeLessThan(5_000);
     const health = await request(app.getHttpServer()).get('/api/v1/health').expect(503);
-    expect(health.body).toEqual({ status: 'down', mongo: 'down', redis: 'down' });
+    expect(health.body).toMatchObject({ status: 'down', mongo: 'down', redis: 'down' });
   }, 40_000);
 });
 

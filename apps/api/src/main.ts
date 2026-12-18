@@ -21,6 +21,12 @@ async function bootstrap(): Promise<void> {
         'Requests through a public address are refused.',
     );
   }
+  if (config.publicWithoutKeys) {
+    new Logger('Public').warn(
+      'PUBLIC_WITHOUT_KEYS is on: the site is open WITHOUT CAPTCHA and Safe Browsing. ' +
+        'Bots can sign up and dangerous destinations are not detected.',
+    );
+  }
   new Logger('Bootstrap').log(
     `API listening on ${config.host ?? '*'}:${config.port} (${config.nodeEnv})`,
   );

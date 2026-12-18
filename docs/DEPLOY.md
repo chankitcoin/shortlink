@@ -9,7 +9,7 @@ Prices and limits: see `docs/PRICING.md`. Variables: see `.env.example` (web vs 
 ## The API refuses to start when (checked at boot, `apps/api/src/config/app-config.ts`)
 
 - `TRUST_PROXY=true` (use a number of proxies), or a wrong-range number in a numeric variable (`PORT`, `REDIRECT_RATE_LIMIT`, `REDIRECT_DB_TIMEOUT_MS`, ...).
-- `APP_URL` is not `https://` (loopback is the only exception), or `APP_URL` / `API_URL` / `SAFE_BROWSING_API_KEY` / `TURNSTILE_SECRET` / `MAIL_PROVIDER` is missing, or `MAIL_PROVIDER=smtp` without all five `SMTP_*`.
+- `APP_URL` is not `https://` (loopback is the only exception), or `APP_URL` / `API_URL` / `SAFE_BROWSING_API_KEY` / `TURNSTILE_SECRET` / `MAIL_PROVIDER` is missing (the two keys may be missing only with `LOCAL_ONLY_MODE=true` or `PUBLIC_WITHOUT_KEYS=true`, see `docs/SELF-HOST.md` §4), or `MAIL_PROVIDER=smtp` without all five `SMTP_*`.
 - `JWT_ACCESS_SECRET`, `REFRESH_TOKEN_SECRET` and `IP_HASH_SECRET` are not all different, or any is shorter than 32 characters.
 - `TURNSTILE_SECRET` is one of Cloudflare's public test keys.
 - A secret, key or URL still has the example value `CHANGE_ME`.

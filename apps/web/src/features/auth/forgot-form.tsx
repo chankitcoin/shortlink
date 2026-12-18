@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
+import { EMAIL_OFF } from '@/lib/env';
 import { useReturnFocus } from '@/lib/use-return-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
@@ -46,6 +47,27 @@ export function ForgotForm() {
       setCaptchaKey((k) => k + 1);
     }
   });
+
+  if (EMAIL_OFF) {
+    return (
+      <AuthCard title="ลืมรหัสผ่าน">
+        <Alert variant="warning">
+          ตอนนี้เว็บยังไม่ส่งอีเมล จึงตั้งรหัสผ่านใหม่เองไม่ได้ ดูช่องทางติดต่อได้ที่{' '}
+          <Link href="/terms" className="underline underline-offset-4">
+            ข้อกำหนดการใช้งาน
+          </Link>
+        </Alert>
+        <p className="mt-4 text-center">
+          <Link
+            href="/login"
+            className="inline-flex min-h-11 items-center text-accent-text hover:underline"
+          >
+            กลับไปหน้าเข้าสู่ระบบ
+          </Link>
+        </p>
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard title="ลืมรหัสผ่าน" description="กรอกอีเมลที่ใช้สมัคร เราจะส่งลิงก์ตั้งรหัสผ่านใหม่ให้">

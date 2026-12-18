@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { EmailVerifiedGuard, JwtAuthGuard } from '../auth/guards';
-import { AuthUser, CurrentUser } from '../common/request-context';
+import { AuthUser, ClientIp, CurrentUser } from '../common/request-context';
 import { CreateLinkDto, ListLinksQuery, QrQuery, UpdateLinkDto } from './dto/link.dto';
 import { LinksService } from './links.service';
 
@@ -28,8 +28,8 @@ export class LinksController {
 
   @Post()
   @UseGuards(EmailVerifiedGuard)
-  async create(@CurrentUser() user: AuthUser, @Body() dto: CreateLinkDto) {
-    return { link: await this.links.create(user.id, dto) };
+  async create(@CurrentUser() user: AuthUser, @Body() dto: CreateLinkDto, @ClientIp() ip: string) {
+    return { link: await this.links.create(user.id, dto, ip) };
   }
 
   @Get()
@@ -43,8 +43,13 @@ export class LinksController {
   }
 
   @Patch(':id')
-  async update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateLinkDto) {
-    return { link: await this.links.update(user.id, id, dto) };
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateLinkDto,
+    @ClientIp() ip: string,
+  ) {
+    return { link: await this.links.update(user.id, id, dto, ip) };
   }
 
   @Delete(':id')

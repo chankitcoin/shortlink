@@ -7,6 +7,7 @@ import { LinkRow, LinksRepository } from '../database/repositories/links.reposit
 import { RetiredCodesRepository } from '../database/repositories/retired-codes.repository';
 import { Link } from '../database/schemas/link.schema';
 import { AccountDeletionService } from '../me/account-deletion.service';
+import { PublicLimits } from '../rate-limit/public-limits';
 import { RateLimiterService } from '../rate-limit/rate-limiter.service';
 import { LinkCacheService } from '../redis/link-cache.service';
 import { randomCode } from './code-generator';
@@ -53,12 +54,13 @@ export class LinksService {
     private readonly retired: RetiredCodesRepository,
     private readonly urls: UrlValidatorService,
     private readonly limiter: RateLimiterService,
+    private readonly publicLimits: PublicLimits,
     private readonly cache: LinkCacheService,
     private readonly deletion: AccountDeletionService,
   ) {}
 
-  async create(userId: string, dto: CreateLinkDto): Promise<LinkView> {
-    await this.consumeUrlQuota(userId);
+  async create(userId: string, dto: CreateLinkDto, ip: string): Promise<LinkView> {
+    await this.consumeUrlQuota(userId, ip);
     const alias = dto.alias === undefined ? null : this.checkAlias(dto.alias);
     const url = await this.urls.check(dto.originalUrl);
     const data: Partial<Link> = {
@@ -112,7 +114,7 @@ export class LinksService {
     return this.toView(await this.find(userId, id));
   }
 
-  async update(userId: string, id: string, dto: UpdateLinkDto): Promise<LinkView> {
+  async update(userId: string, id: string, dto: UpdateLinkDto, ip: string): Promise<LinkView> {
     if (dto.originalUrl === undefined && dto.title === undefined && dto.isActive === undefined) {
       throw new ApiError('VALIDATION_ERROR', 'Send at least one of originalUrl, title, isActive');
     }
@@ -122,7 +124,7 @@ export class LinksService {
     if (dto.isActive !== undefined) update.isActive = dto.isActive;
     if (dto.originalUrl !== undefined) {
       // A new URL costs the same DNS + Safe Browsing work as a new link, so it shares that quota.
-      await this.consumeUrlQuota(userId);
+      await this.consumeUrlQuota(userId, ip);
       const url = await this.urls.check(dto.originalUrl);
       update.originalUrl = url.href;
       update.status = url.status;
@@ -166,10 +168,11 @@ export class LinksService {
   }
 
   /** 30/hour + 100/day per user for create and PATCH originalUrl together; Redis down → 503. */
-  private async consumeUrlQuota(userId: string): Promise<void> {
+  private async consumeUrlQuota(userId: string, ip: string): Promise<void> {
     for (const l of LINK_CREATE_LIMITS) {
       await this.limiter.consume(`rl:${l.bucket}:${userId}`, l.limit, l.windowSeconds);
     }
+    await this.publicLimits.consume('link', ip);
   }
 
   private shortUrl(code: string): string {

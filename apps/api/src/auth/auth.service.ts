@@ -20,6 +20,7 @@ import { CaptchaVerifier } from '../captcha/captcha';
 import { MailMessage, MailService } from '../mail/mail.service';
 import { duplicateSignupMail, passwordResetMail, verifyEmailMail } from '../mail/templates';
 import { IpHasher } from '../rate-limit/ip-hasher.service';
+import { PublicLimits } from '../rate-limit/public-limits';
 import { HitResult, RateLimiterService } from '../rate-limit/rate-limiter.service';
 import {
   EmailCaptchaDto,
@@ -111,6 +112,7 @@ export class AuthService implements OnModuleDestroy {
     private readonly mail: MailService,
     private readonly limiter: RateLimiterService,
     private readonly ipHasher: IpHasher,
+    private readonly publicLimits: PublicLimits,
   ) {}
 
   /** Let mails that are still being handed over finish before the process stops. */
@@ -121,6 +123,7 @@ export class AuthService implements OnModuleDestroy {
   // ---------- register / verify ----------
 
   async register(dto: RegisterDto, ip: string): Promise<UserView> {
+    await this.publicLimits.consume('register', ip);
     await this.requireCaptcha(dto.captchaToken, ip, 'register');
     // Hash first on both paths so a duplicate email takes the same time (§9.1, no enumeration).
     const passwordHash = await argon2.hash(dto.password, ARGON2_OPTIONS);
@@ -131,8 +134,9 @@ export class AuthService implements OnModuleDestroy {
       return toUserView(created.toObject());
     } catch (err) {
       if (!isDuplicateKey(err)) throw err;
-      await this.sameWorkForUnknown(this.verifications);
-      if (mayNotify) this.sendMail(duplicateSignupMail(this.config.appUrl, dto.email));
+      if (this.mailOn) await this.sameWorkForUnknown(this.verifications);
+      if (mayNotify && this.mailOn)
+        this.sendMail(duplicateSignupMail(this.config.appUrl, dto.email));
       // Same 201 body shape as a new account; the id is random and belongs to nobody.
       return {
         id: new Types.ObjectId().toHexString(),
@@ -163,6 +167,7 @@ export class AuthService implements OnModuleDestroy {
 
   /** Always resolves the same way; mail goes out only for an existing, unverified account. */
   async resendVerification(dto: EmailCaptchaDto, ip: string): Promise<void> {
+    this.requireMail();
     await this.requireCaptcha(dto.captchaToken, ip, 'resend-verification');
     if (!(await this.mayMail('verify-email', dto.email))) return;
     const user = await this.users.findOne({ email: dto.email }).lean<UserLean>().exec();
@@ -171,6 +176,7 @@ export class AuthService implements OnModuleDestroy {
   }
 
   private async sendVerification(userId: Types.ObjectId, email: string): Promise<void> {
+    if (!this.mailOn) return;
     const token = randomToken();
     await this.verifications.deleteMany({ userId }).exec(); // older links stop working
     await this.verifications.create({
@@ -321,6 +327,7 @@ export class AuthService implements OnModuleDestroy {
   // ---------- password reset ----------
 
   async forgotPassword(dto: EmailCaptchaDto, ip: string): Promise<void> {
+    this.requireMail();
     await this.requireCaptcha(dto.captchaToken, ip, 'forgot-password');
     // Over the cap nothing changes either, so the last link sent stays valid.
     if (!(await this.mayMail('password-reset', dto.email))) return;
@@ -384,6 +391,15 @@ export class AuthService implements OnModuleDestroy {
   }
 
   // ---------- internals ----------
+
+  private get mailOn(): boolean {
+    return this.config.mailProvider !== 'none';
+  }
+
+  /** MAIL_PROVIDER=none: say so, instead of "we sent a link" that never comes. */
+  private requireMail(): void {
+    if (!this.mailOn) throw new ApiError('SERVICE_UNAVAILABLE', 'This site does not send email');
+  }
 
   /**
    * Counts the attempt *before* the password is checked (a success resets the counter), so

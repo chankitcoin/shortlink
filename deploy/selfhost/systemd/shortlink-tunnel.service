@@ -7,7 +7,7 @@ After=network-online.target shortlink-web.service
 [Service]
 User=shortlink
 Group=shortlink
-# Never go online while CAPTCHA and Safe Browsing are off. Refused = the unit is skipped (no restart loop), reason in the log.
+# Never go online in local-only mode, nor without CAPTCHA unless the owner chose that (PUBLIC_WITHOUT_KEYS). Refused = the unit is skipped (no restart loop), reason in the log.
 ExecCondition=/opt/shortlink/current/scripts/selfhost/check-public.sh
 TimeoutStartSec=120
 ExecStart=/usr/local/bin/cloudflared --config /etc/shortlink/cloudflared.yml tunnel run

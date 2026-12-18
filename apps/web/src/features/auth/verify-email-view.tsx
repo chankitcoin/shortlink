@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
+import { EMAIL_OFF } from '@/lib/env';
 import { PENDING_EMAIL_KEY } from '@/lib/auth/pending-email';
 import { passwordLockedTh } from '@/lib/errors';
 import { useReturnFocus } from '@/lib/use-return-focus';
@@ -52,6 +53,21 @@ export function VerifyEmailView() {
           setState('failed');
         }}
       />
+    );
+  }
+
+  if (EMAIL_OFF && state === 'check-inbox') {
+    return (
+      <AuthCard title="รับข้อมูลสมัครแล้ว">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <CheckCircle2 className="size-12 text-success" aria-hidden="true" />
+          {/* Same words for a new and an existing address (no account enumeration). */}
+          <p>เข้าสู่ระบบด้วยอีเมลและรหัสผ่านที่ตั้งไว้ได้เลย ถ้าเคยมีบัญชีอยู่แล้ว ให้ใช้รหัสผ่านเดิม</p>
+          <Button asChild block>
+            <Link href="/login">ไปหน้าเข้าสู่ระบบ</Link>
+          </Button>
+        </div>
+      </AuthCard>
     );
   }
 
