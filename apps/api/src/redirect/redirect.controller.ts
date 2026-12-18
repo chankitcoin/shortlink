@@ -46,8 +46,9 @@ export class RedirectController {
     const code = normalizeCode(String(rawCode));
     if (!ALIAS_REGEX.test(code)) return this.page(req, res, 404, 'NOT_FOUND', notFoundPage());
 
-    const ipHash = this.ipHasher.hash(clientIp(req));
-    const rl = await this.limiter.hit(ipHash);
+    const ip = clientIp(req);
+    const visitor = this.ipHasher.hashNetwork(ip);
+    const rl = await this.limiter.hit(visitor);
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfter));
       return this.page(req, res, 429, 'RATE_LIMITED', rateLimitedPage());
@@ -69,13 +70,13 @@ export class RedirectController {
     }
     if (link.status === 'flagged') {
       const go = typeof req.query.go === 'string' ? req.query.go : '';
-      if (!verifyWarningToken(go, code, this.config.ipHashSecret)) {
-        const token = signWarningToken(code, this.config.ipHashSecret);
+      if (!verifyWarningToken(go, code, visitor, this.config.ipHashSecret)) {
+        const token = signWarningToken(code, visitor, this.config.ipHashSecret);
         return this.html(res, 200, warningPage(hostOf(link.url), `?go=${token}`));
       }
     }
 
-    if (req.method === 'GET') this.recordClick(link, ipHash, req);
+    if (req.method === 'GET') this.recordClick(link, this.ipHasher.hash(ip), req);
     res.setHeader('Referrer-Policy', REDIRECT_REFERRER_POLICY);
     return res.redirect(302, link.url);
   }

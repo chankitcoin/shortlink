@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { envInt } from '../config/env-number';
 import { LinkSafetyRecheckService } from '../links/link-safety-recheck.service';
 import { LazyWorker, workersEnabled } from './lazy-worker';
 
@@ -21,8 +22,11 @@ export class SafetyRecheckJob implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(SafetyRecheckJob.name);
   private worker?: LazyWorker<void>;
   private queue?: Queue;
-  readonly everyMs = Number(process.env.SAFETY_RECHECK_EVERY_MS ?? 10 * 60_000);
-  readonly batchSize = Number(process.env.SAFETY_RECHECK_BATCH ?? 100);
+  readonly everyMs = envInt('SAFETY_RECHECK_EVERY_MS', 10 * 60_000, {
+    min: 0, // 0 = off
+    max: 86_400_000,
+  });
+  readonly batchSize = envInt('SAFETY_RECHECK_BATCH', 100, { min: 1, max: 10_000 });
 
   constructor(private readonly recheck: LinkSafetyRecheckService) {}
 

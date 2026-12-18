@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { AnyBulkWriteOperation, Model, Types } from 'mongoose';
+import { envInt } from '../config/env-number';
 import { STATS_RAW_DAYS } from '../database/constants';
 import { systemScope } from '../database/owner-scope.plugin';
 import { Breakdown, LinkDailyStat } from '../database/schemas/link-daily-stat.schema';
@@ -40,11 +41,11 @@ export interface RollupResult {
 @Injectable()
 export class StatsRollupService {
   /** Days before today recomputed on each run (yesterday included). */
-  readonly lookbackDays = Math.min(
-    Math.max(1, Number(process.env.STATS_ROLLUP_LOOKBACK_DAYS ?? 3)),
+  readonly lookbackDays = envInt('STATS_ROLLUP_LOOKBACK_DAYS', 3, {
+    min: 1,
     // Never recompute a day whose raw clicks the TTL may have started deleting.
-    STATS_RAW_DAYS - 1,
-  );
+    max: STATS_RAW_DAYS - 1,
+  });
 
   constructor(
     @InjectModel(Click.name) private readonly clicks: Model<Click>,

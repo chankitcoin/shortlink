@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Job, UnrecoverableError } from 'bullmq';
-import { AnyBulkWriteOperation, Model, Types } from 'mongoose';
+import { AnyBulkWriteOperation, HydratedDocument, Model, Types } from 'mongoose';
+import { envInt } from '../config/env-number';
 import { Click } from '../database/schemas/click.schema';
 import { Link } from '../database/schemas/link.schema';
 import { LazyWorker, workersEnabled } from '../jobs/lazy-worker';
@@ -16,8 +17,12 @@ export interface ClickWorkerOptions {
   flushMs: number;
 }
 
+/** Attempts for the `$inc clickCount` half of a batch, and the wait between them. */
+const COUNT_ATTEMPTS = 3;
+const COUNT_RETRY_MS = 100;
+
 interface Pending {
-  data: ClickJobData;
+  doc: HydratedDocument<Click>;
   resolve: () => void;
   reject: (err: Error) => void;
 }
@@ -28,6 +33,8 @@ interface Pending {
  *
  * Each BullMQ job waits until its batch is written, so a failed write is retried by BullMQ
  * (attempts/backoff from the producer) and nothing is acknowledged before it is stored.
+ * A click is rejected only when its own insert failed: `clicks` is a time series without unique
+ * indexes, so retrying a stored click would count it twice in the statistics.
  * Cross-user by nature: writes go straight to the models (insertMany / bulkWrite are not
  * owner-scoped queries), the documents carry their own `meta.userId`.
  */
@@ -38,8 +45,9 @@ export class ClickWorker implements OnModuleInit, OnModuleDestroy {
   private buffer: Pending[] = [];
   private timer: NodeJS.Timeout | null = null;
   readonly opts: ClickWorkerOptions = {
-    batchSize: Number(process.env.CLICK_BATCH_SIZE ?? 100),
-    flushMs: Number(process.env.CLICK_FLUSH_MS ?? 250),
+    batchSize: envInt('CLICK_BATCH_SIZE', 100, { min: 1, max: 5000 }),
+    // Below the shutdown grace of LazyWorker, so clicks taken just before a stop are written.
+    flushMs: envInt('CLICK_FLUSH_MS', 250, { min: 1, max: 1500 }),
   };
 
   constructor(
@@ -74,8 +82,20 @@ export class ClickWorker implements OnModuleInit, OnModuleDestroy {
     if (!d || !OBJECT_ID_HEX.test(d.linkId) || !OBJECT_ID_HEX.test(d.userId)) {
       return Promise.reject(new UnrecoverableError('invalid click job'));
     }
+    const doc = new this.clickModel({
+      timestamp: new Date(d.ts),
+      meta: { linkId: new Types.ObjectId(d.linkId), userId: new Types.ObjectId(d.userId) },
+      ipHash: d.ipHash,
+      country: d.country,
+      device: d.device,
+      browser: d.browser,
+      referrer: d.referrer,
+    });
+    // Checked one by one, so a bad job cannot fail the whole batch. It will never become valid.
+    const invalid = doc.validateSync();
+    if (invalid) return Promise.reject(new UnrecoverableError('invalid click job'));
     return new Promise<void>((resolve, reject) => {
-      this.buffer.push({ data: d, resolve, reject });
+      this.buffer.push({ doc, resolve, reject });
       if (this.buffer.length >= this.opts.batchSize) void this.flush();
       else this.timer ??= setTimeout(() => void this.flush(), this.opts.flushMs);
     });
@@ -87,37 +107,64 @@ export class ClickWorker implements OnModuleInit, OnModuleDestroy {
     const batch = this.buffer;
     this.buffer = [];
     if (batch.length === 0) return;
+
+    let stored = batch;
     try {
-      await this.write(batch.map((p) => p.data));
-      batch.forEach((p) => p.resolve());
+      await this.clickModel.insertMany(
+        batch.map((p) => p.doc),
+        { ordered: false },
+      );
     } catch (err) {
-      this.log.warn(`batch of ${batch.length} clicks failed: ${(err as Error).message}`);
-      batch.forEach((p) => p.reject(err as Error));
+      const failed = failedIndexes(err);
+      this.log.warn(
+        `${failed?.size ?? batch.length} of ${batch.length} clicks failed: ${(err as Error).message}`,
+      );
+      batch.forEach((p, i) => {
+        if (!failed || failed.has(i)) p.reject(err as Error);
+      });
+      stored = failed ? batch.filter((_, i) => !failed.has(i)) : [];
     }
+    if (stored.length === 0) return;
+    await this.countClicks(stored.map((p) => p.doc));
+    stored.forEach((p) => p.resolve());
   }
 
-  private async write(items: ClickJobData[]) {
-    await this.clickModel.insertMany(
-      items.map((d) => ({
-        timestamp: new Date(d.ts),
-        meta: { linkId: new Types.ObjectId(d.linkId), userId: new Types.ObjectId(d.userId) },
-        ipHash: d.ipHash,
-        country: d.country,
-        device: d.device,
-        browser: d.browser,
-        referrer: d.referrer,
-      })),
-      { ordered: false, throwOnValidationError: true },
-    );
-
+  /** Never throws: the clicks are stored already, so the jobs must not run again. */
+  private async countClicks(docs: HydratedDocument<Click>[]): Promise<void> {
     const perLink = new Map<string, number>();
-    for (const d of items) perLink.set(d.linkId, (perLink.get(d.linkId) ?? 0) + 1);
-    const ops: AnyBulkWriteOperation<Link>[] = [...perLink].map(([id, n]) => ({
+    for (const d of docs) {
+      const id = String(d.meta.linkId);
+      perLink.set(id, (perLink.get(id) ?? 0) + 1);
+    }
+    let ops: AnyBulkWriteOperation<Link>[] = [...perLink].map(([id, n]) => ({
       updateOne: {
         filter: { _id: new Types.ObjectId(id) },
         update: { $inc: { clickCount: n } },
       },
     }));
-    await this.linkModel.bulkWrite(ops, { ordered: false });
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.linkModel.bulkWrite(ops, { ordered: false });
+        return;
+      } catch (err) {
+        const failed = failedIndexes(err);
+        if (failed) ops = ops.filter((_, i) => failed.has(i));
+        if (attempt >= COUNT_ATTEMPTS) {
+          this.log.error(
+            `clickCount of ${ops.length} link(s) is too low, clicks are stored: ${(err as Error).message}`,
+          );
+          return;
+        }
+        await new Promise((r) => setTimeout(r, COUNT_RETRY_MS * attempt));
+      }
+    }
   }
+}
+
+/** Positions of the operations a bulk write refused; null when the whole write failed. */
+function failedIndexes(err: unknown): Set<number> | null {
+  const raw = (err as { writeErrors?: unknown }).writeErrors;
+  const list = (Array.isArray(raw) ? raw : raw ? [raw] : []) as { index?: number }[];
+  if (list.length === 0 || list.some((e) => typeof e.index !== 'number')) return null;
+  return new Set(list.map((e) => e.index as number));
 }

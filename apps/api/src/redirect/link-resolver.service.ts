@@ -1,8 +1,11 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import Redis from 'ioredis';
+import { Injectable, Logger } from '@nestjs/common';
 import { LinksRepository } from '../database/repositories/links.repository';
-import { REDIS } from '../redis/redis.tokens';
-import { LINK_CACHE_TTL_SECONDS, LinkCacheService } from '../redis/link-cache.service';
+import {
+  LINK_CACHE_FENCE_SECONDS,
+  LINK_CACHE_TTL_SECONDS,
+  LinkCacheService,
+} from '../redis/link-cache.service';
+import { envInt } from '../config/env-number';
 import type { LinkStatus } from '../database/schemas/link.schema';
 import { REDIRECT_REDIS_TIMEOUT_MS, withTimeout } from './timeout';
 
@@ -28,6 +31,8 @@ export type ResolveSource = 'cache' | 'db';
 /**
  * Cache-aside lookup (ARCHITECTURE §3, §9.8):
  * Redis `link:{code}` → on miss MongoDB → write back (1 h, or 60 s for "not found").
+ * The write back goes through LinkCacheService.fill, which drops it when the link was changed
+ * while this lookup was reading MongoDB.
  * Redis errors never fail the lookup; MongoDB errors do (the caller answers 503).
  */
 @Injectable()
@@ -35,20 +40,26 @@ export class LinkResolver {
   private readonly log = new Logger(LinkResolver.name);
   private lastWarn = 0;
   /** Fail fast (→ 503) instead of letting Mongoose buffer for 10 s when MongoDB is gone. */
-  private readonly dbTimeoutMs = Number(process.env.REDIRECT_DB_TIMEOUT_MS ?? 3000);
+  private readonly dbTimeoutMs = envInt('REDIRECT_DB_TIMEOUT_MS', 3000, {
+    min: 1,
+    // Must stay below the cache fence, or a slow read could cache a value that is already old.
+    max: (LINK_CACHE_FENCE_SECONDS * 1000) / 2,
+  });
 
   constructor(
-    @Inject(REDIS) private readonly redis: Redis,
     private readonly links: LinksRepository,
+    private readonly cache: LinkCacheService,
   ) {}
 
   /** `code` must already be normalised and format-checked by the caller. */
   async resolve(code: string): Promise<{ link: ResolvedLink | null; source: ResolveSource }> {
-    const key = LinkCacheService.key(code);
-
     let cached: string | null = null;
+    /** Null when Redis did not answer: then nothing is written back. */
+    let fence: string | null = null;
     try {
-      cached = await withTimeout(this.redis.get(key), REDIRECT_REDIS_TIMEOUT_MS, 'cache read');
+      const hit = await withTimeout(this.cache.read(code), REDIRECT_REDIS_TIMEOUT_MS, 'cache read');
+      cached = hit.value;
+      fence = hit.fence;
     } catch (err) {
       this.warn(`cache read failed, reading MongoDB: ${(err as Error).message}`);
     }
@@ -73,14 +84,16 @@ export class LinkResolver {
         }
       : null;
 
-    this.redis
-      .set(
-        key,
-        link ? JSON.stringify(link) : MISS,
-        'EX',
-        link ? LINK_CACHE_TTL_SECONDS : LINK_CACHE_MISS_TTL_SECONDS,
-      )
-      .catch((err: Error) => this.warn(`cache write failed: ${err.message}`));
+    if (fence !== null) {
+      this.cache
+        .fill(
+          code,
+          link ? JSON.stringify(link) : MISS,
+          link ? LINK_CACHE_TTL_SECONDS : LINK_CACHE_MISS_TTL_SECONDS,
+          fence,
+        )
+        .catch((err: Error) => this.warn(`cache write failed: ${err.message}`));
+    }
 
     return { link, source: 'db' };
   }

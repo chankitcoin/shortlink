@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import Redis from 'ioredis';
+import { envInt } from '../config/env-number';
 import type { DeviceType } from '../database/schemas/click.schema';
 
 export const CLICKS_QUEUE = 'clicks';
@@ -28,7 +29,7 @@ export function producerConnection(url = process.env.REDIS_URL): Redis {
   return new Redis(url, {
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
-    commandTimeout: Number(process.env.REDIS_COMMAND_TIMEOUT_MS ?? 500),
+    commandTimeout: envInt('REDIS_COMMAND_TIMEOUT_MS', 500, { min: 1, max: 10_000 }),
     connectTimeout: 2000,
     retryStrategy: (times) => Math.min(times * 200, 2000),
   });
