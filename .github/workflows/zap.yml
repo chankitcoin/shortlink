@@ -1,0 +1,88 @@
+# OWASP ZAP baseline (spider + passive rules, no attacks) against the stack started in this runner.
+# The target is fixed to 127.0.0.1: there is no input for another host, and no secrets.
+# Not a required check.
+name: ZAP baseline
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 20 * * 0' # Monday 03:00 Asia/Bangkok
+  pull_request:
+    paths:
+      - '.github/workflows/zap.yml'
+      - '.zap/**'
+      - 'apps/web/src/lib/security-headers.ts'
+      - 'apps/web/next.config.*'
+      - 'apps/api/src/app.setup.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      REDIS_URL: redis://localhost:6379
+      NEXT_TELEMETRY_DISABLED: '1'
+      # zaproxy 2.17.1, pinned by digest
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @shortlink/shared
+      - name: Build the web (as in test:e2e:full)
+        working-directory: apps/web
+        env:
+          API_URL: http://127.0.0.1:4100
+          NEXT_PUBLIC_API_MOCKING: disabled
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA # Cloudflare's public test key
+        run: npx next build
+      - name: Start API (in-memory MongoDB, fakes for outside services) and web
+        run: |
+          (cd apps/api && npx ts-node --transpile-only test/e2e-server/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &)
+          (cd apps/web && npx next start -p 3101 -H 127.0.0.1 > "$RUNNER_TEMP/web.log" 2>&1 &)
+          for url in http://127.0.0.1:4100/api/v1/health http://127.0.0.1:3101/login; do
+            timeout 180 sh -c "until curl -sf -o /dev/null $url; do sleep 2; done" \
+              || { echo "$url did not start"; cat "$RUNNER_TEMP"/*.log; exit 1; }
+          done
+      - name: ZAP baseline
+        run: |
+          mkdir -p zap-out && cp .zap/baseline.conf zap-out/ && chmod -R a+rwX zap-out
+          code=0
+          docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t http://127.0.0.1:3101 -c baseline.conf -m 3 -T 10 -I \
+            -J report.json -r report.html -w report.md || code=$?
+          if [ -f zap-out/report.md ]; then
+            sed -n '1,60p' zap-out/report.md >> "$GITHUB_STEP_SUMMARY"
+            # One annotation with every alert, so the result shows on the PR without the artifact.
+            node -e '
+              const { site } = JSON.parse(require("fs").readFileSync("zap-out/report.json", "utf8"));
+              const alerts = [].concat(site).flatMap((s) => s.alerts.map((a) =>
+                `${a.riskdesc} | ${a.pluginid} ${a.name} | x${a.count} | ${a.instances[0]?.uri ?? ""}`));
+              console.log(`::notice title=ZAP ${alerts.length} alert types::` + (alerts.join("%0A") || "none"));
+            '
+          fi
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-report
+          path: |
+            zap-out
+            ${{ runner.temp }}/*.log
+          retention-days: 14

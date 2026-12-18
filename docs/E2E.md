@@ -10,6 +10,10 @@ For the frontend (mind):
 4. CI caches `~/.cache/ms-playwright` (key: lockfile hash) and `apps/web/.next/cache`. The HTML report and traces are uploaded as the `playwright-report` artifact on every run.
 5. Locally: `npx playwright install chromium` once, then `npm run test:e2e`.
 
+## ZAP baseline
+
+`.github/workflows/zap.yml` starts the same stack in the runner and scans `http://127.0.0.1:3101` with the OWASP ZAP baseline (spider and passive rules, no attacks). It runs weekly, by hand, and on PRs that change the security headers. It is not a required check. Rules marked `FAIL` in `.zap/baseline.conf` fail the run, the rest only show in the `zap-report` artifact. Never point it at staging or production without approval.
+
 ## Full-stack E2E (real API)
 
 `npm run test:e2e:full` runs `apps/web/playwright.fullstack.config.ts` (specs in `apps/web/e2e-full/`). Unlike `test:e2e` it does not use MSW:
