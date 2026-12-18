@@ -1,35 +1,44 @@
 # รายงานผลทดสอบ ระยะ 4 (แพร, QA)
 
-วันที่ 2026-12-18 · ผลรันในเครื่องและ ZAP: `main` bb10fe4 · สถานะงาน: `main` 90a568f (เพิ่ม #34 Sentry, ตัวอย่าง shortUrl ในฟอร์ม และ index ของรายการลิงก์ ซึ่ง CI ของ PR รายงานนี้ทดสอบรวมด้วย)
+วันที่ 2026-12-18 · ผลรันล่าสุด: `main` c45968a (มี #46) + PR #47 ที่ b9f7085 · ZAP และ `npm audit`: `main` bb10fe4 ยังไม่ได้สแกนซ้ำหลัง #46
 
 **สรุป:** ไม่พบบัคระดับ High หรือ Critical ที่ยังค้าง บัคที่พบ 6 จุดและช่องโหว่จากรีวิวความปลอดภัย (#32) แก้และ merge แล้ว **ยังปิดระยะ 4 ไม่ได้**: ข้อที่เหลือต้องรอ staging (§5)
 
 ## 1) ผลที่รันจริง
 
-| ชุด                                 | ผล                                               | รันที่                                                                                          |
-| ---------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Full-stack E2E, Chromium           | 25/25 ผ่าน (1 รอบ)                                | ในเครื่อง, bb10fe4                                                                             |
-| Full-stack E2E, Firefox และ WebKit | ผ่านทั้งสอง                                         | [Browsers](https://github.com/chankitcoin/shortlink/actions/runs/50266401937), a5ec9b9 + #33 |
-| axe 2 ธีม x มือถือ/เดสก์ท็อป            | ไม่มี serious/critical หลังแก้ B-1                   | อยู่ในชุด full-stack (`a11y.spec.ts`)                                                           |
-| API (`npm test`)                   | 686/686 ผ่าน, 29 ชุด (API-VER-06 เพิ่มทีหลัง รันแยกผ่าน) | ในเครื่อง, bb10fe4 + test ใหม่ของ #35                                                           |
-| Web unit                           | 119/119 ผ่าน, 15 ชุด                               | ในเครื่อง, bb10fe4                                                                             |
-| ZAP baseline                       | ผ่าน, ไม่มี High, ไม่มีกฎที่ตั้งให้ fail                   | [ZAP](https://github.com/chankitcoin/shortlink/actions/runs/50271702474), bb10fe4            |
-| `npm audit --omit=dev`             | 0 รายการ                                         | ในเครื่อง, bb10fe4                                                                             |
+| ชุด                                            | ผล                             | รันที่                                                                                    |
+| --------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------- |
+| Full-stack E2E, Chromium                      | 57/57 ผ่าน, ไม่มีข้าม              | ในเครื่อง, b9f7085                                                                       |
+| Full-stack E2E, Firefox และ WebKit            | 57/57 ผ่านทั้งสอง                 | [Browsers](https://github.com/chankitcoin/shortlink/actions/runs/50284703212), b9f7085 |
+| axe 2 ธีม x มือถือ/เดสก์ท็อป                       | ไม่มี serious/critical หลังแก้ B-1 | อยู่ในชุด full-stack (`a11y.spec.ts`)                                                     |
+| API (`npm test`)                              | 718/718 ผ่าน, 32 ชุด             | ในเครื่อง, b9f7085                                                                       |
+| Web unit                                      | 133/133 ผ่าน, 16 ชุด             | ในเครื่อง, b9f7085                                                                       |
+| Contrast ของสถานะ (`contrast-states.spec.ts`) | 14/14 ผ่าน, สว่างและมืด           | ในเครื่อง, โค้ดเดียวกับ b9f7085, API จำลอง                                                  |
+| ZAP baseline                                  | ผ่าน, ไม่มี High, ไม่มีกฎที่ตั้งให้ fail | [ZAP](https://github.com/chankitcoin/shortlink/actions/runs/50271702474), bb10fe4      |
+| `npm audit --omit=dev`                        | 0 รายการ                       | ในเครื่อง, bb10fe4                                                                       |
 
 ### Flow หลักกับ API จริง แยกตามคู่
 
-สมัคร ยืนยันอีเมล บัญชี และลิงก์ (`flow`, `account`, `links` รวม 9 test ต่อคู่) ที่ be82ba1 ([PR #47](https://github.com/chankitcoin/shortlink/pull/47)) ไม่พบบัคในแอป
+สมัคร ยืนยันอีเมล บัญชี และลิงก์ (`flow`, `account`, `links` รวม 10 test ต่อคู่) ที่ b9f7085 ([PR #47](https://github.com/chankitcoin/shortlink/pull/47)) ไม่พบบัคในแอป
 
 | คู่                        | Chromium | Firefox | WebKit |
 | ------------------------ | -------- | ------- | ------ |
-| สว่าง เดสก์ท็อป (รันทุก spec) | 25/25    | 25/25   | 25/25  |
-| มืด เดสก์ท็อป               | 9/9      | 9/9     | 9/9    |
-| สว่าง มือถือ                | 9/9      | 9/9     | 9/9    |
-| มืด มือถือ                  | 9/9      | 9/9     | 9/9    |
+| สว่าง เดสก์ท็อป (รันทุก spec) | 27/27    | 27/27   | 27/27  |
+| มืด เดสก์ท็อป               | 10/10    | 10/10   | 10/10  |
+| สว่าง มือถือ                | 10/10    | 10/10   | 10/10  |
+| มืด มือถือ                  | 10/10    | 10/10   | 10/10  |
 
-- **Chromium:** อยู่ใน [e2e](https://github.com/chankitcoin/shortlink/actions/runs/50280242503/job/155084400436) ที่บังคับ ขั้น full-stack ใช้ 199 วินาที จาก 155 วินาทีใน CI ของ #35 (เทียบรอบต่อรอบ)
-- **Firefox และ WebKit:** อยู่ใน [Browsers](https://github.com/chankitcoin/shortlink/actions/runs/50280242601) ซึ่งรันรายคืนและใน PR ที่แก้ spec ชุดนี้ ไม่บังคับ
+- **Chromium:** อยู่ใน [e2e](https://github.com/chankitcoin/shortlink/actions/runs/50284703100/job/155099550105) ที่บังคับ ขั้น full-stack ใช้ 242 วินาที จาก 155 วินาทีใน CI ของ #35 (เทียบรอบต่อรอบ รวม test ใหม่ SEC-BF-05 และ A11Y-05 ด้วย)
+- **Firefox และ WebKit:** อยู่ใน Browsers ซึ่งรันรายคืนและใน PR ที่แก้ spec ชุดนี้ ไม่บังคับ
 - **ข้อจำกัด:** มือถือเป็นการจำลอง และ Firefox จำลองได้แค่ขนาดจอกับการสัมผัส ไม่ใช่อุปกรณ์จริง
+
+### ฟอร์มยืนยันอีเมล (ใหม่ใน #46)
+
+เปิดลิงก์จากอีเมลแล้วต้องใส่รหัสผ่านที่ตั้งตอนสมัคร ไม่พบปัญหา
+
+- **axe** (`A11Y-05`, API จริง, 2 ธีม x เดสก์ท็อป/มือถือ): ฟอร์มเปล่า, ไม่ใส่รหัส, รหัสผิด, ถูกล็อก, ลิงก์ใช้ไม่ได้ และยืนยันสำเร็จ ไม่มี serious/critical
+- **Contrast** (UI-A11Y-02/03, 2 ธีม): hover, กรอบ focus, ขอบช่อง และข้อความกับขอบตอนผิดพลาด ผ่านเกณฑ์
+- **พฤติกรรม:** รหัสผิดแล้วลิงก์เดิมยังใช้ได้ และ focus กลับไปที่ช่องรหัสผ่าน
 
 ### Load test (k6, งานของเจ็ท)
 
@@ -76,6 +85,19 @@
 | Low         | นับความพยายาม login ก่อนตรวจรหัส, รับเฉพาะ IPv6 สาธารณะ, ไม่รับ `null`, ลิงก์ไม่เหลือหลังลบบัญชี, refresh ล้าง cookie เฉพาะ session ที่ตายแล้ว |
 
 รีวิวไม่พบช่องโหว่ใน IDOR, NoSQL injection, mass assignment, CSRF guard, JWT algorithm และการ hash token ข้อจำกัด: test ของ DNS ไม่ได้พิสูจน์ก่อน/หลังแก้อย่างแท้จริง และก่อน deploy ต้องตั้ง `TRUST_PROXY` ตาม `docs/STAGING.md`
+
+### ข้อที่ปิดด้วย #46 (merge แล้ว)
+
+ฉันยืนยันจาก test ที่ผ่านในชุด API, เว็บ และ full-stack ข้างบน ส่วน **Turnstile จริงยังไม่ได้ทดสอบ** (§4)
+
+| ID         | สิ่งที่ปิด                                                                                          | Test                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| API-VER-07 | สมัครด้วยอีเมลคนอื่นแล้วยึดบัญชีไม่ได้: ต้องมีทั้งลิงก์และรหัสผ่านตอนสมัคร, ผิด 5 ครั้งได้ 423, เจ้าของอีเมลใช้ลืมรหัสผ่านได้ | `account-takeover.e2e.test.ts`, `A11Y-05`                 |
+| SEC-BF-05  | เดารหัสบัญชีเดียวจากหลาย IP: ผิด 10 ครั้งใน 60 นาทีต้องผ่าน captcha เจ้าของยังเข้าได้                        | `account-takeover.e2e.test.ts`, `account.spec.ts`         |
+| SEC-RL-07  | `/auth/refresh` มีโควตาแยก 120 ครั้ง/นาที/IP                                                       | `account-takeover.e2e.test.ts`                            |
+| SEC-CAP-04 | ปฏิเสธ token ของ Turnstile จาก host หรือ action อื่น (ตัวตรวจจริง แต่คำตอบของ Cloudflare เป็นของปลอม)  | `account-takeover.e2e.test.ts`, `captcha-action.test.tsx` |
+
+**ความเสี่ยงที่ไผ่ยอมรับ** (บันทึกใน `ARCHITECTURE.md`): ขั้นตอนสมัครอาจบอกได้ว่าอีเมลมีบัญชีแล้ว **ตอน deploy** ต้องปล่อยเว็บกับ API พร้อมกัน
 
 ### คำตัดสินของไผ่ (2026-12-18)
 
@@ -136,7 +158,7 @@ Alert anti-CSRF เพิ่งขึ้นเพราะ #29 เปลี่�
 | SEC-XSS-01, 03, 04, 06                  | `content.spec.ts` (#31); อีเมลไม่ใส่ชื่อผู้ใช้                                                                  |
 | UI-A11Y-02, 03, UI-CH-01, 02, 04, 05    | `e2e/contrast-states.spec.ts` (#40): สี hover/focus/ขอบ กราฟ tooltip และป้ายแกน ทั้งสองธีม ผ่าน 36/36 (3 รอบ) |
 | SEC-MISC-01, 04                         | `.github/workflows/security.yml`: gitleaks และ `npm audit` (ไม่ใช่ required check)                        |
-| API-VER-06 / UI-CH-03                   | `security-review.e2e.test.ts` / `breakdown-bars.test.tsx` (เพิ่มใน PR นี้)                                  |
+| API-VER-06 / UI-CH-03                   | `security-review.e2e.test.ts` / `breakdown-bars.test.tsx` (#35)                                         |
 | UI-ERR-02                               | `e2e/alias-preview.spec.ts`, `links.test.tsx`                                                           |
 
 ### ตรวจได้บางส่วน หรือยังไม่มี test
@@ -149,7 +171,7 @@ Alert anti-CSRF เพิ่งขึ้นเพราะ #29 เปลี่�
 
 ## 4) ยังทดสอบไม่ได้เพราะไม่มี staging
 
-- **Turnstile จริง** และการใช้ token ซ้ำ (SEC-CAP-02): E2E ใช้ตัวปลอม
+- **Turnstile จริง**: ยังไม่ได้ทดสอบ รวมการใช้ token ซ้ำ (SEC-CAP-02) และค่า host/action ที่ Cloudflare ตอบจริง (SEC-CAP-04) E2E ใช้ตัวปลอม
 - **Safe Browsing จริง**: ใช้ตัวปลอมเช่นกัน
 - **อีเมลจริง**: การส่งถึงกล่องเมล, SPF/DKIM และการตกสแปม
 - **Cloudflare**: IP จริงของผู้ใช้, ประเทศจาก `CF-IPCountry` และ rate limit หลัง proxy
