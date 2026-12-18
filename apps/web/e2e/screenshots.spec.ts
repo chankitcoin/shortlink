@@ -24,6 +24,11 @@ test.describe('screenshots @screenshots', () => {
         const shot = (name: string) =>
           page.screenshot({ path: `${dir}/${theme}-${device}-${name}.png`, fullPage: true });
 
+        for (const name of ['privacy', 'terms']) {
+          await page.goto(`/${name}`);
+          await shot(`00-${name}`);
+        }
+
         await page.goto('/login');
         await login(page, { email: DEMO.email, password: 'wrong-password' });
         await expect(page.getByRole('main').getByRole('alert')).toBeVisible();

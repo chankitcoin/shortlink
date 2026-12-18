@@ -8,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Captcha } from '@/components/captcha';
 import { FormField } from '@/components/form-field';
 import { PasswordInput } from '@/components/password-input';
+import { LEGAL_LINKS } from '@/components/site-footer';
 import { PasswordStrength } from '@/components/password-strength';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -70,6 +71,24 @@ export function RegisterForm() {
         </FormField>
         <Captcha key={captchaKey} onToken={setCaptchaToken} />
         <FormError message={error} />
+        {/* New tab, so the form is not lost. */}
+        <div className="text-sm text-muted-foreground">
+          <p>อ่านก่อนสมัคร (เปิดแท็บใหม่)</p>
+          <ul className="flex flex-wrap gap-x-4">
+            {LEGAL_LINKS.map(({ href, label }) => (
+              <li key={href}>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex min-h-11 items-center text-accent-text underline underline-offset-4"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
         <Button type="submit" block disabled={isSubmitting}>
           {isSubmitting ? 'กำลังสมัคร…' : 'สมัครสมาชิก'}
         </Button>
