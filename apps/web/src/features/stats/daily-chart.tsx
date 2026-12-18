@@ -123,7 +123,7 @@ export function DailyChart({
                 tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
-                width={44}
+                width="auto"
               />
               <Tooltip
                 cursor={{ fill: 'hsl(var(--secondary))' }}
