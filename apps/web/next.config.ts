@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
     const headers = securityHeaders({
       isProduction: process.env.NODE_ENV === 'production',
       apiBase: process.env.NEXT_PUBLIC_API_BASE,
+      sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     });
     // /api/v1/* is proxied to NestJS, which sends its own stricter API headers.
     return [

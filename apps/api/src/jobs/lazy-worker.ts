@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Processor, Worker, WorkerOptions } from 'bullmq';
 import { Redis } from 'ioredis';
 import { assertProjectRedisUri } from '../database/safe-uri';
+import { reportError } from '../observability/error-reporting';
 
 /** How long shutdown waits for a worker to finish its jobs and close cleanly. */
 export const WORKER_SHUTDOWN_GRACE_MS = 2000;
@@ -49,11 +50,12 @@ export class LazyWorker<T> {
           connection: conn,
         });
         worker.on('error', (err) => this.warn(`worker error: ${err.message}`));
-        worker.on('failed', (job, err) =>
+        worker.on('failed', (job, err) => {
           this.log.warn(
             `job ${job?.name}#${job?.id} failed (attempt ${job?.attemptsMade}): ${err.message}`,
-          ),
-        );
+          );
+          reportError(err, { area: this.queueName });
+        });
         this.worker = worker;
         if (!onReady) return resolve();
         onReady(conn).then(resolve, (err: Error) => {

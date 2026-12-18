@@ -46,6 +46,15 @@ describe('web security headers', () => {
     }
   });
 
+  it('the Sentry host is allowed only when a DSN is set, without its key', () => {
+    const connect = (sentryDsn?: string) =>
+      directive(contentSecurityPolicy({ isProduction: true, sentryDsn }), 'connect-src');
+    expect(connect()).toBe(`connect-src 'self' ${TURNSTILE_ORIGIN}`);
+    expect(connect('https://abc@o1.ingest.example/2')).toBe(
+      `connect-src 'self' ${TURNSTILE_ORIGIN} https://o1.ingest.example`,
+    );
+  });
+
   it('HSTS only in production', () => {
     const keys = (p: boolean) => securityHeaders({ isProduction: p }).map((h) => h.key);
     expect(keys(true)).toContain('Strict-Transport-Security');

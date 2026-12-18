@@ -71,6 +71,7 @@ Stats ทุกตัวแบ่งวันตาม Asia/Bangkok; ช่ว�
 - ตรวจ URL: http/https เท่านั้น, ยาว ≤ 2048, resolve DNS แล้วห้าม IP private/loopback/link-local, ห้ามโดเมน short.macdev.online, blocklist, Google Safe Browsing (ถ้าเรียกไม่ได้ → status=flagged ไว้ก่อน แล้ว job ตรวจซ้ำ)
 - Rate limit (Redis): สร้างลิงก์ 30/ชม./user, 100/วัน/user; auth 10/นาที/IP; redirect 300/นาที/IP (IPv6 นับเป็นวง /64); อีเมลแต่ละชนิด 5 ฉบับ/ชม./ที่อยู่ (เกินแล้วตอบเหมือนเดิมแต่ไม่ส่ง); รหัสผ่านผิดที่ `/me/delete` 5 ครั้ง/15 นาที/บัญชี → 423
 - CSP ของหน้าเว็บใช้ nonce ต่อ request (`apps/web/src/middleware.ts`) เฉพาะเส้นทางที่ระบุใน matcher ไม่วิ่งบน `/:code` และ `/api`; หน้าเว็บจึง render ต่อ request และ CDN cache HTML ไม่ได้
+- Sentry ปิดเป็นค่าเริ่มต้น: ไม่มี `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` = ไม่โหลด SDK และไม่ส่งอะไร เมื่อเปิด ส่งเฉพาะ error (ชนิด ข้อความที่ตัดข้อมูลแล้ว stack และ route pattern) ไม่มี IP, อีเมล, token, cookie, body, URL จริง หรือ breadcrumb (`packages/shared/src/error-report.ts`)
 - Helmet + CSP, CORS เฉพาะโดเมนหน้าเว็บ, IP เก็บเป็น HMAC-SHA256 ด้วย secret
 - Secrets อยู่ใน env เท่านั้น (`.env.example` มีแต่ชื่อตัวแปร), ห้าม commit
 

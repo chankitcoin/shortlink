@@ -10,6 +10,7 @@ export function middleware(request: NextRequest) {
   const csp = contentSecurityPolicy({
     isProduction: process.env.NODE_ENV === 'production',
     apiBase: process.env.NEXT_PUBLIC_API_BASE,
+    sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     nonce,
   });
   const headers = new Headers(request.headers);

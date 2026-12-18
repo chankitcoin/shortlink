@@ -55,4 +55,18 @@ describe('CSP nonce middleware', () => {
     expect(atob(a)).toHaveLength(36);
     expect(run()).not.toBe(a);
   });
+
+  it('allows the Sentry host only when a DSN is set, like the fallback policy', () => {
+    const connectSrc = () =>
+      middleware(new NextRequest('https://s.example/login'))
+        .headers.get('content-security-policy')!
+        .split('; ')
+        .find((d) => d.startsWith('connect-src'))!;
+    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', '');
+    expect(connectSrc()).not.toContain('sentry');
+    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://key@o1.ingest.sentry.example/1');
+    expect(connectSrc()).toContain(' https://o1.ingest.sentry.example');
+    expect(connectSrc()).not.toContain('key@');
+    vi.unstubAllEnvs();
+  });
 });
