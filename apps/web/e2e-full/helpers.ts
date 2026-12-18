@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { login } from '../e2e/fixtures';
 
 export const PASSWORD = 'E2e-strong-pass-2026';
@@ -69,10 +69,17 @@ export async function verifiedUser(request: APIRequestContext, tag: string) {
   return user;
 }
 
+/** The page follows the project's colour scheme, so a "dark" run is really dark. */
+export async function expectTheme(page: Page) {
+  const dark = test.info().project.use.colorScheme === 'dark';
+  await expect(page.locator('html')).toHaveClass(dark ? /\bdark\b/ : /\blight\b/);
+}
+
 export async function signIn(page: Page, user: { email: string; password: string }) {
   await page.goto('/login');
   await login(page, user);
   await expect(page).toHaveURL(/\/app$/);
+  await expectTheme(page);
 }
 
 /** Creates a link through the dialog on /app/links. */
@@ -84,6 +91,21 @@ export async function createLinkInUi(page: Page, link: { url: string; alias: str
   await dialog.getByLabel('ชื่อลิงก์สั้น (ไม่บังคับ)').fill(link.alias);
   await dialog.getByRole('button', { name: 'สร้างลิงก์' }).click();
   return dialog;
+}
+
+/** The links the user sees on /app/links: table rows on a wide screen, cards on a phone. */
+export const visibleLinks = (page: Page) =>
+  page.getByTestId(/^link-(row|card)$/).filter({ visible: true });
+
+/** A link's action: a button in the table row, or an item of the card's menu below 768px (md). */
+export async function linkAction(page: Page, code: string, action: 'QR Code' | 'แก้ไข' | 'ลบ') {
+  if (page.viewportSize()!.width < 768) {
+    await page.getByRole('button', { name: `จัดการ ${code}` }).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+  } else {
+    const name = action === 'QR Code' ? `QR Code ของ ${code}` : `${action} ${code}`;
+    await page.getByRole('button', { name }).click();
+  }
 }
 
 /** A mixed-case alias that no other test or run uses. */

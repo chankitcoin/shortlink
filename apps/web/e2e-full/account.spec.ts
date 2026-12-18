@@ -7,6 +7,7 @@ import {
   registerUser,
   signIn,
   verifiedUser,
+  visibleLinks,
 } from './helpers';
 
 /** E2E-02, E2E-03, E2E-07, E2E-08, E2E-09 (test plan §4.3) on the real web + real API. */
@@ -167,7 +168,7 @@ test('E2E-08 after logout, Back does not show the old data', async ({ page, requ
   const alias = newAlias('back');
   const dialog = await createLinkInUi(page, { url: DEST, alias });
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId('link-row')).toHaveCount(1);
+  await expect(visibleLinks(page)).toHaveCount(1);
 
   await page.getByRole('button', { name: 'บัญชีของฉัน' }).click();
   await page.getByRole('menuitem', { name: 'ออกจากระบบ' }).click();
@@ -175,7 +176,7 @@ test('E2E-08 after logout, Back does not show the old data', async ({ page, requ
 
   await page.goBack();
   await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByTestId('link-row')).toHaveCount(0);
+  await expect(page.getByTestId(/^link-(row|card)$/)).toHaveCount(0);
   await expect(page.getByText(alias.toLowerCase())).toHaveCount(0);
 });
 

@@ -198,8 +198,8 @@ test('UI-QR-01 / UI-LNK-05 the QR on a dark page can be scanned from the screen'
   const alias = newAlias('dark').toLowerCase();
   const res = await request.post('/api/v1/links', { headers, data: { originalUrl: DEST, alias } });
   expect(res.status(), await res.text()).toBe(201);
-  await page.emulateMedia({ colorScheme: 'dark' });
   await signIn(page, user);
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/app/links');
   await page.getByRole('button', { name: `QR Code ของ ${alias}` }).click();
   const img = page.getByTestId('qr-dialog').getByRole('img');

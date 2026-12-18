@@ -18,6 +18,34 @@ const channel = process.env.PW_CHANNEL || undefined;
 process.env.E2E_MAIL_URL = `http://127.0.0.1:${mailPort}`;
 process.env.E2E_API_URL = `http://127.0.0.1:${apiPort}`;
 
+const PIXEL = devices['Pixel 7'];
+type Browser = 'chromium' | 'firefox' | 'webkit';
+
+/**
+ * The main flows again, so that together with the default light desktop project every theme x size
+ * pair runs on the real API. Chromium: in the required e2e job. Firefox and WebKit: nightly only.
+ */
+const pairs = (browser: Browser, desktop: object) => {
+  // Firefox has no mobile emulation: a phone-sized touch screen is the closest it gets.
+  const phones = {
+    chromium: PIXEL,
+    webkit: devices['iPhone 15'],
+    firefox: { ...desktop, viewport: PIXEL.viewport, hasTouch: true },
+  };
+  const prefix = browser === 'chromium' ? '' : `${browser}-`;
+  return (
+    [
+      ['dark-desktop', 'dark', desktop],
+      ['light-mobile', 'light', phones[browser]],
+      ['dark-mobile', 'dark', phones[browser]],
+    ] as const
+  ).map(([name, colorScheme, device]) => ({
+    name: `${prefix}${name}`,
+    testMatch: /\/(flow|account|links)\.spec\.ts$/,
+    use: { ...device, colorScheme },
+  }));
+};
+
 /**
  * E2E_BROWSERS=firefox,webkit adds those browsers (see .github/workflows/browsers.yml). They have no
  * --host-resolver-rules, so everything except the app itself goes to the E2E server as a proxy:
@@ -27,16 +55,21 @@ const otherBrowsers = (process.env.E2E_BROWSERS ?? '')
   .split(',')
   .map((b) => b.trim())
   .filter(Boolean)
-  .map((name) => {
+  .flatMap((name) => {
     if (name !== 'firefox' && name !== 'webkit') throw new Error(`E2E_BROWSERS: unknown ${name}`);
-    return {
-      name,
-      use: {
-        ...devices[name === 'firefox' ? 'Desktop Firefox' : 'Desktop Safari'],
-        proxy: { server: `http://127.0.0.1:${mailPort}`, bypass: '127.0.0.1' },
-      },
-    };
+    const desktop = devices[name === 'firefox' ? 'Desktop Firefox' : 'Desktop Safari'];
+    const proxy = { server: `http://127.0.0.1:${mailPort}`, bypass: '127.0.0.1' };
+    return [{ name, use: desktop }, ...pairs(name, desktop)].map((project) => ({
+      ...project,
+      use: { ...project.use, proxy },
+    }));
   });
+
+const chromium = {
+  channel,
+  // Link destinations (http://dest.e2e.test/...) land on the E2E server, never the internet.
+  launchOptions: { args: [`--host-resolver-rules=MAP dest.e2e.test 127.0.0.1:${mailPort}`] },
+};
 
 export default defineConfig({
   testDir: './e2e-full',
@@ -56,15 +89,10 @@ export default defineConfig({
   },
   projects: [
     ...otherBrowsers,
-    {
-      name: 'fullstack',
-      use: {
-        ...devices['Desktop Chrome'],
-        channel,
-        // Link destinations (http://dest.e2e.test/...) land on the E2E server, never the internet.
-        launchOptions: { args: [`--host-resolver-rules=MAP dest.e2e.test 127.0.0.1:${mailPort}`] },
-      },
-    },
+    ...[
+      { name: 'fullstack', use: devices['Desktop Chrome'] },
+      ...pairs('chromium', devices['Desktop Chrome']),
+    ].map((project) => ({ ...project, use: { ...project.use, ...chromium } })),
   ],
   webServer: [
     {
