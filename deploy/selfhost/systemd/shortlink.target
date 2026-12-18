@@ -1,0 +1,6 @@
+[Unit]
+Description=Shortlink (MongoDB, Redis, API, web)
+Wants=shortlink-mongod.service shortlink-redis.service shortlink-api.service shortlink-web.service
+
+[Install]
+WantedBy=multi-user.target

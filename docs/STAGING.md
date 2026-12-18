@@ -1,5 +1,7 @@
 # Staging and production plan (phase 5) — DRAFT, nothing is deployed
 
+**Chosen plan (owner decision): self-host on this machine behind a Cloudflare Tunnel, see [`docs/SELF-HOST.md`](SELF-HOST.md).** The text below is the alternative plan (Render, Atlas, Upstash, Vercel) and is not used now.
+
 Author: เจ็ท (DevOps). Status: proposal only. **No deploy, no DNS change, no sign-up has been done.** Every step marked 🔒 needs the user's approval (ask via มะลิ).
 
 ## 1) What has to run

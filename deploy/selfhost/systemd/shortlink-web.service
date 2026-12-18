@@ -1,0 +1,56 @@
+[Unit]
+Description=Shortlink web (Next.js, 127.0.0.1:3480)
+Wants=shortlink-api.service
+After=network.target shortlink-api.service
+PartOf=shortlink.target
+
+[Service]
+User=shortlink
+Group=shortlink
+WorkingDirectory=/opt/shortlink/current/apps/web
+EnvironmentFile=/etc/shortlink/web.env
+ExecStart=/usr/bin/node /opt/shortlink/current/node_modules/next/dist/bin/next start -p 3480 -H 127.0.0.1
+# The release is read-only; Next may write only its own cache folder of the release in use (created by release.sh).
+ReadWritePaths=/opt/shortlink/current/apps/web/.next/cache
+# All units run as the same user, so each one sees only what it needs: a broken-into API cannot read the Mongo admin
+# password, the backups or the data files. (systemd itself reads EnvironmentFile as root, so the unit does not need /etc/shortlink.)
+InaccessiblePaths=/etc/shortlink /var/lib/shortlink
+MemoryHigh=768M
+MemoryMax=1G
+CPUQuota=200%
+TasksMax=256
+# Only talks to the API on this machine (cloudflared connects to it from here too).
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStopSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+# Be the first to give way: lowest CPU share, first to be killed when memory runs out, own log namespace.
+CPUWeight=50
+Nice=5
+OOMScoreAdjust=500
+LogNamespace=shortlink
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=shortlink.target

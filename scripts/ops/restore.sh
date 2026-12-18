@@ -32,10 +32,12 @@ umask 077
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 printf 'uri: "%s"\n' "${uri%%/${target_db}*}" >"$tmp/mongo.yaml"
+auth_db="$(printf '%s' "$uri" | sed -nE 's/.*[?&]authSource=([^&]*).*/\1/p')"
+auth=(); [ -n "$auth_db" ] && auth=(--authenticationDatabase "$auth_db")
 drop=()
 [ "${RESTORE_DROP:-0}" = "1" ] && drop=(--drop)
 
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$file" \
-  | "$tools/mongorestore" --config "$tmp/mongo.yaml" --archive --gzip --quiet \
+  | "$tools/mongorestore" --config "$tmp/mongo.yaml" ${auth[@]+"${auth[@]}"} --archive --gzip --quiet \
       --nsFrom "${SOURCE_DB}.*" --nsTo "${target_db}.*" ${drop[@]+"${drop[@]}"}
 echo "restored $(basename "$file") into $target_db"
