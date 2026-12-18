@@ -142,9 +142,10 @@ test('E2E-05 / UI-DB-01 three clicks: the dashboard shows the numbers of the API
   await expect(page.getByTestId('top-links')).toContainText('3 คลิก');
 });
 
-test('SEC-HDR-02 every page carries the security headers', async ({ page }) => {
+test('SEC-HDR-02 every page carries the security headers', async ({ request }) => {
   for (const path of [...PUBLIC, '/app', '/app/links', '/app/settings', '/no/such/page']) {
-    const h = (await page.goto(path))!.headers();
+    // No browser: signed out, /app moves on to /login by itself and would cut off the next page.
+    const h = (await request.get(path)).headers();
     const csp = h['content-security-policy'] ?? '';
     expect.soft(csp, path).toContain("frame-ancestors 'none'");
     expect.soft(csp, path).toContain("object-src 'none'");
