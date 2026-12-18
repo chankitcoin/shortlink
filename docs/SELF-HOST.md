@@ -174,4 +174,8 @@ Tested without sudo (`scripts/selfhost/rehearse.sh`: fresh temp folder, random l
 - backup with the dedicated backup user → encrypted → restore into a temp DB with data equal; app user cannot touch other DBs
 - machine DNS still resolves through the local resolver; `systemd-analyze verify` is clean; `systemd-analyze security --offline=true` shows every unit between 2.9 and 4.0 (OK); calendar expression valid
 
-**Not tested** (needs sudo or the public path): real systemd start, whether systemd follows the `current` symlink in the web `ReadWritePaths`, `TemporaryFileSystem`/`BindPaths` behaviour, effect of `IPAddressDeny` on real traffic (only the DNS path was checked statically), journal namespace, sudoers drop-in, the backup timer, `setup-system.sh --apply` itself, cloudflared and the public path, behaviour under load on this shared machine, a move to MongoDB 8.0. Expect small fixes at steps 3 to 7.
+- local-only mode: `CHANGE_ME` refused, public `APP_URL` refused, 403 for a public host name, `check-public.sh` refuses the API and the web build in this mode and allows them again afterwards
+
+Tested on the real install (2026-12-18, §4 steps 1 and 3 to 7, private): `setup-system.sh --apply`, real systemd start, `current` symlink with `ReadWritePaths`, hidden `/etc/shortlink` and `/var/lib/shortlink`, `IPAddressDeny` (docker network blocked, Cloudflare reachable), journal namespace, restart of all services after `kill -9`, backup through its systemd unit and restore into a check database.
+
+**Not tested:** a reboot, the first timed backup, backup and restore with real data volumes, real Turnstile and Safe Browsing keys, cloudflared and the public path, behaviour under load on this shared machine, a move to MongoDB 8.0.
