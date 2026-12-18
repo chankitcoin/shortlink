@@ -5,11 +5,13 @@ import {
   apiToken,
   bearer,
   createLinkInUi,
+  linkAction,
   newAlias,
   ownClientIp,
   safeBrowsing,
   signIn,
   verifiedUser,
+  visibleLinks,
 } from './helpers';
 
 /** E2E-04, E2E-04b, E2E-06 (test plan §4.3) on the real web + real API. */
@@ -33,7 +35,7 @@ test('E2E-04 link life cycle: mixed-case alias, search, edit, off, on, delete', 
   await test.step('create with a mixed-case alias; it is stored in lower case', async () => {
     const dialog = await createLinkInUi(page, { url: first, alias });
     await expect(dialog).toBeHidden();
-    await expect(page.getByTestId('link-row')).toContainText(code);
+    await expect(visibleLinks(page)).toContainText(code);
   });
 
   await test.step('both spellings redirect', async () => {
@@ -47,9 +49,9 @@ test('E2E-04 link life cycle: mixed-case alias, search, edit, off, on, delete', 
   await test.step('search finds it, and only it', async () => {
     const other = newAlias('other');
     await expect(await createLinkInUi(page, { url: DEST, alias: other })).toBeHidden();
-    await expect(page.getByTestId('link-row')).toHaveCount(2);
+    await expect(visibleLinks(page)).toHaveCount(2);
     const search = page.getByLabel('ค้นหาลิงก์');
-    const row = page.getByTestId('link-row');
+    const row = visibleLinks(page);
     // By alias as typed (mixed case) and by a word in the destination; every search changes the list.
     for (const text of [other, word, other, alias]) {
       await search.fill(text);
@@ -59,7 +61,7 @@ test('E2E-04 link life cycle: mixed-case alias, search, edit, off, on, delete', 
   });
 
   await test.step('edit the destination; the redirect follows at once', async () => {
-    await page.getByRole('button', { name: `แก้ไข ${code}` }).click();
+    await linkAction(page, code, 'แก้ไข');
     const dialog = page.getByRole('dialog', { name: `แก้ไขลิงก์ ${code}` });
     await dialog.getByLabel('ลิงก์ปลายทาง').fill(`${DEST}?v=2`);
     await dialog.getByRole('button', { name: 'บันทึก' }).click();
@@ -90,7 +92,7 @@ test('E2E-04 link life cycle: mixed-case alias, search, edit, off, on, delete', 
 
   await test.step('delete: visitors get 404', async () => {
     await page.goto('/app/links');
-    await page.getByRole('button', { name: `ลบ ${code}` }).click();
+    await linkAction(page, code, 'ลบ');
     const confirm = page.getByRole('alertdialog', { name: `ลบลิงก์ ${code}?` });
     await confirm.getByRole('button', { name: 'ลบลิงก์' }).click();
     await expect(notice).toContainText(`ลบ ${code} แล้ว`);
@@ -104,7 +106,7 @@ test('E2E-04 link life cycle: mixed-case alias, search, edit, off, on, delete', 
   await test.step('the same alias cannot be used again', async () => {
     const dialog = await createLinkInUi(page, { url: DEST, alias });
     await expect(dialog.getByText('ชื่อลิงก์นี้ถูกใช้แล้ว กรุณาเลือกชื่ออื่น')).toBeVisible();
-    await expect(page.getByTestId('link-row')).toHaveCount(1);
+    await expect(visibleLinks(page)).toHaveCount(1);
   });
 });
 
@@ -152,7 +154,7 @@ test('E2E-06 QR code downloads as PNG and SVG', async ({ page, request }) => {
   const alias = newAlias('qr');
   const code = alias.toLowerCase();
   await expect(await createLinkInUi(page, { url: DEST, alias })).toBeHidden();
-  await page.getByRole('button', { name: `QR Code ของ ${code}` }).click();
+  await linkAction(page, code, 'QR Code');
   const dialog = page.getByTestId('qr-dialog');
   await expect(dialog.getByRole('img', { name: `QR Code ของลิงก์ ${code}` })).toBeVisible();
 

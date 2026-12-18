@@ -1,5 +1,13 @@
 import { captchaSolved, confirmEmail, expect, login, test } from '../e2e/fixtures';
-import { PASSWORD, apiToken, bearer, mailLink, newEmail, ownClientIp } from './helpers';
+import {
+  PASSWORD,
+  apiToken,
+  bearer,
+  expectTheme,
+  mailLink,
+  newEmail,
+  ownClientIp,
+} from './helpers';
 
 /**
  * E2E-FLOW-01 (test plan §11): sign up → verify email → log in → create a link → redirect
@@ -42,6 +50,7 @@ test('E2E-FLOW-01 sign up → link → redirect → stats', async ({ page, reque
     await expect(page.getByTestId('verify-banner')).toHaveCount(0);
     await page.reload();
     await expect(page).toHaveURL(/\/app$/);
+    await expectTheme(page);
   });
 
   let link: { id: string; code: string; shortUrl: string };
