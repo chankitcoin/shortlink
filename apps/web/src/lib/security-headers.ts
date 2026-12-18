@@ -1,14 +1,17 @@
 /**
- * Security headers for every page the web app serves (used by next.config.ts `headers()`).
+ * Security headers for every page the web app serves (next.config.ts `headers()`; the CSP of
+ * real pages is replaced by the nonce version in src/middleware.ts).
  * Kept free of Next imports so unit tests can check the policy directly.
  *
- * script-src keeps 'unsafe-inline' because Next.js injects inline bootstrap scripts; a nonce
- * policy would force every page to render dynamically (decision for the Dev Lead, see PR).
+ * Next.js and next-themes need inline scripts. Pages allow them by nonce. Only responses without
+ * middleware (the 404 page, static files) fall back to 'unsafe-inline'.
  */
 export interface SecurityHeaderOptions {
   isProduction: boolean;
   /** NEXT_PUBLIC_API_BASE when it points to another origin (default is same-origin /api/v1). */
   apiBase?: string;
+  /** Per-request value that inline scripts must carry. */
+  nonce?: string;
 }
 
 /** Cloudflare Turnstile loads its script and an iframe from here. */
@@ -24,13 +27,17 @@ function originOf(url: string | undefined): string | null {
   }
 }
 
-export function contentSecurityPolicy({ isProduction, apiBase }: SecurityHeaderOptions): string {
+export function contentSecurityPolicy({
+  isProduction,
+  apiBase,
+  nonce,
+}: SecurityHeaderOptions): string {
   const api = originOf(apiBase);
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
     'script-src': [
       "'self'",
-      "'unsafe-inline'",
+      nonce ? `'nonce-${nonce}'` : "'unsafe-inline'",
       TURNSTILE_ORIGIN,
       // React Refresh in `next dev` evaluates code; never in production.
       ...(isProduction ? [] : ["'unsafe-eval'"]),

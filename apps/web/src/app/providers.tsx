@@ -4,9 +4,10 @@ import { ThemeProvider } from 'next-themes';
 import { AuthProvider } from '@/lib/auth/auth-provider';
 import { MockProvider } from '@/mocks/mock-provider';
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   return (
     <ThemeProvider
+      nonce={nonce}
       attribute="class"
       defaultTheme="system"
       enableSystem
