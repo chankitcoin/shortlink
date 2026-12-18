@@ -20,6 +20,8 @@ export function workersEnabled(): boolean {
  */
 export class LazyWorker<T> {
   private conn?: Redis;
+  /** Copies of `conn` made by BullMQ: the worker's own client for blocking reads. */
+  private readonly copies: Redis[] = [];
   private worker?: Worker<T>;
   private ready?: Promise<void>;
   private lastWarn = 0;
@@ -42,6 +44,12 @@ export class LazyWorker<T> {
       retryStrategy: (times) => Math.min(times * 200, 2000),
     });
     this.conn = conn;
+    const duplicate = conn.duplicate.bind(conn);
+    conn.duplicate = (override) => {
+      const copy = duplicate(override);
+      this.copies.push(copy);
+      return copy;
+    };
     conn.on('error', (err: Error) => this.warn(`redis error: ${err.message}`));
     this.ready = new Promise<void>((resolve) => {
       conn.once('ready', () => {
@@ -79,6 +87,12 @@ export class LazyWorker<T> {
 
   async close(graceMs = WORKER_SHUTDOWN_GRACE_MS): Promise<void> {
     const worker = this.worker;
+    // BullMQ may be waiting to reconnect its blocking client after an outage. It does not check
+    // for a close there and calls connect() on the closed client, which then retries forever
+    // and keeps the process alive. A closing worker fetches no more jobs, so it needs no retry.
+    for (const copy of this.copies) {
+      copy.connect = () => Promise.reject(new Error(`${this.queueName} worker is closed`));
+    }
     if (worker) {
       // Redis down: do not wait for in-flight fetches; they can never finish.
       const force = this.conn?.status !== 'ready';
@@ -95,6 +109,7 @@ export class LazyWorker<T> {
       }
     }
     this.conn?.disconnect();
+    for (const copy of this.copies) copy.disconnect();
   }
 
   private warn(msg: string) {
