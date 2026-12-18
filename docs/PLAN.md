@@ -145,6 +145,6 @@
   - ✓ ดีไซน์ (ขวัญ): design/ — HTML mockup 11 หน้า แทน Figma, tokens.css/json, contrast ผ่าน AA; ไผ่รีวิวแล้ว ใช้ lucide-react แทนอีโมจิ, ชื่อ Shortlink เป็นชื่อชั่วคราว
   - ✓ Test plan v0.1 (แพร): test-plan.md; ไผ่ตอบ 9 คำถามใน ARCHITECTURE §9
   - ✓ Repo + CI (เจ็ท): commit b045f0d, CI เขียว, dev services ไม่ใช้ Docker (27018/6380); docs sync b46ea81
-  - ⚠ Branch protection: รอผู้ใช้ตั้งเองหรือให้ token (แจ้งมะลิแล้ว)
+  - ✓ Branch protection: ผู้ใช้ตั้ง ruleset ของ main เองแล้ว 2026-12-18 (ต้องผ่าน PR + ci/e2e, ห้าม force push/ลบ, ไม่มี bypass)
   - ✓ Schemas + OwnedRepository + seed + openapi (บอส): e84875c, ไผ่รีวิวและ merge แล้ว (+3003c71), test 43/43
 - ระยะ 1 เสร็จ 2026-12-17 → ระยะ 2 พร้อมเริ่ม

@@ -55,7 +55,7 @@ tag vX.Y.Z (or manual approval) -> 🔒 PRODUCTION
 
 - Staging deploys automatically from `main` only after CI is green (Render "after CI checks pass", Vercel production branch = main for staging project).
 - Production is a separate Vercel project/Render service, deployed only by a manual action the user approved.
-- GitHub environments `staging` / `production` with required reviewer on production (needs the repo admin permission that the GitHub App now has; 🔒 do not enable until approved). Branch protection on `main` is also still waiting for approval.
+- GitHub environments `staging` / `production` with required reviewer on production (needs the repo admin permission that the GitHub App now has; 🔒 do not enable until approved). `main` is protected by a ruleset the user set on 2026-12-18: PR required, `ci` + `e2e` required, no force push, no deletion, no bypass.
 - Database changes: indexes are created by the app on boot; any destructive migration needs a written plan and approval first.
 
 ## 6) Monitoring and logging

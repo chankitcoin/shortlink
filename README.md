@@ -19,7 +19,9 @@ npm run lint && npm run typecheck && npm test && npm run build
 cp .env.example .env   # fill in values locally, never commit .env
 ```
 
-Conventional Commits. Work on `feat/*`, `fix/*`, `chore/*` and open a PR to `main`. CI must pass.
+Conventional Commits. Work on `feat/*`, `fix/*`, `chore/*`, `docs/*` or `test/*` from the latest `main` and open a PR to `main`.
+
+`main` is locked by a GitHub ruleset: direct pushes, force pushes and deleting `main` are refused for everyone, with no bypass. A PR merges only when the `ci` and `e2e` checks pass (no approval count is required; the Dev Lead reviews and merges).
 
 ## Dev databases (no Docker)
 
