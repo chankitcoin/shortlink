@@ -98,10 +98,18 @@ export function LinksPage() {
   const { user } = useAuth();
   const canCreate = Boolean(user?.emailVerified);
 
+  // router.replace finishes later, so the URL can be behind the last choice. Merge into the latest
+  // filters instead of window.location, or two quick changes would drop the first one.
+  const latest = useRef(filters);
+  useEffect(() => {
+    latest.current = readFilters(params);
+  }, [params]);
+
   // Filters live in the URL so back/forward and shared links keep them.
   const setFilters = useCallback(
     (next: Partial<ReturnType<typeof readFilters>>) => {
-      const merged = { ...readFilters(new URLSearchParams(window.location.search)), ...next };
+      const merged = { ...latest.current, ...next };
+      latest.current = merged;
       const search = new URLSearchParams();
       if (merged.q) search.set('q', merged.q);
       if (merged.status) search.set('status', merged.status);

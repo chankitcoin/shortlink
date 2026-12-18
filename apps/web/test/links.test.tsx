@@ -43,6 +43,19 @@ describe('LinksPage', () => {
     );
   });
 
+  it('keeps a filter chosen while the previous URL change is still pending', async () => {
+    // The mocked router never changes the URL, like a navigation that has not finished yet.
+    renderSignedIn(<LinksPage />);
+    await table();
+    await userEvent.selectOptions(screen.getByLabelText('สถานะ'), 'blocked');
+    await userEvent.type(screen.getByLabelText('ค้นหาลิงก์'), 'cv');
+    await waitFor(() =>
+      expect(navigation.router.replace).toHaveBeenLastCalledWith('/app/links?q=cv&status=blocked', {
+        scroll: false,
+      }),
+    );
+  });
+
   it('shows blocked/flagged/inactive links with words, not colour only', async () => {
     renderSignedIn(<LinksPage />);
     const t = await table();
