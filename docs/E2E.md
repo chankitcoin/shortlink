@@ -20,3 +20,5 @@ For the frontend (mind):
 - **Web:** a production build in `.next-e2e-full` on `127.0.0.1:3101`, which proxies `/api/v1/*` to the API.
 - **Link destinations:** `http://dest.e2e.test/...` is mapped by Chromium to a local page, so no test reaches the internet.
 - **Client IP:** auth endpoints allow 10 requests/min per IP, so each test sends its own `X-Forwarded-For` (198.18.0.0/15); the E2E server trusts loopback as a proxy.
+- **Safe Browsing:** the mailbox port also has test-only switches: `POST /safe-browsing?state=up|down|unsafe` (answer for `dest.e2e.test`) and `POST /safety-recheck` (runs the real re-check job once). They exist only in the E2E server, never in the app.
+- **Specs:** `flow` (E2E-FLOW-01 = E2E-01 + E2E-05), `account` (E2E-02, 03, 07, 08), `links` (E2E-04, 04b, 06), `session-tabs` (E2E-11, 11b).
