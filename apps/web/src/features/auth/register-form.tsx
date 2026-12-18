@@ -54,7 +54,7 @@ export function RegisterForm() {
 
   return (
     <AuthCard title="สร้างบัญชี" description="ใช้เวลาไม่ถึงนาที">
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
         <FormField id="name" label="ชื่อ" error={errors.name?.message}>
           <Input autoComplete="name" {...register('name')} />
         </FormField>

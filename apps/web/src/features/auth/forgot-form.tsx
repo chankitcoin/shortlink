@@ -51,7 +51,7 @@ export function ForgotForm() {
         // Same answer whether or not the account exists (no account enumeration).
         <Alert variant="success">ถ้ามีบัญชีที่ใช้อีเมลนี้ เราได้ส่งลิงก์ตั้งรหัสผ่านใหม่ไปแล้ว ลิงก์ใช้ได้ 1 ชั่วโมง</Alert>
       ) : (
-        <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
           <FormField id="email" label="อีเมล" error={errors.email?.message}>
             <Input type="email" autoComplete="email" inputMode="email" {...register('email')} />
           </FormField>

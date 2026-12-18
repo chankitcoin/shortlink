@@ -58,7 +58,7 @@ export function ResetForm() {
 
   return (
     <AuthCard title="ตั้งรหัสผ่านใหม่" description="หลังบันทึก ทุกอุปกรณ์จะถูกออกจากระบบ">
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
         <FormField
           id="newPassword"
           label="รหัสผ่านใหม่ (อย่างน้อย 10 ตัว)"
