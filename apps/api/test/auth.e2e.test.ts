@@ -462,9 +462,9 @@ describe('account deletion (API-ME-03/04, SEC-IDOR-08)', () => {
       { timestamp: now, meta: { linkId: la._id, userId: a.userId } },
       { timestamp: now, meta: { linkId: lb._id, userId: b.userId } },
     ]);
-    await t.db.m.LinkDailyStat.create([
-      { linkId: la._id, userId: a.userId, date: now, clicks: 1 },
-      { linkId: lb._id, userId: b.userId, date: now, clicks: 1 },
+    await t.db.m.LinkDailyStat.insertMany([
+      { linkId: la._id, userId: la.userId, date: now, clicks: 1 },
+      { linkId: lb._id, userId: lb.userId, date: now, clicks: 1 },
     ]);
     await t.redis.set('link:alice-keep', '{}');
     await t.redis.set('link:bob-keep', '{}');

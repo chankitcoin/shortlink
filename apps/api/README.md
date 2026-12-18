@@ -11,6 +11,9 @@ NestJS + Mongoose + Redis backend. Phase 1: data layer. Phase 2: auth (this bran
 | `npm run seed:memory -w @shortlink/api`          | Seed a throwaway in-memory MongoDB and print a summary                                        |
 | `MONGODB_URI=... npm run seed -w @shortlink/api` | Seed the project dev DB (`npm run dev:services` gives the URI)                                |
 
+Run single test files with `npm test -w @shortlink/api -- <file>`, not plain `npx jest`: the MongoDB driver 7 uses
+dynamic imports, so Jest needs the `--experimental-vm-modules` flag that the script sets.
+
 `seed` refuses a URI whose database name does not start with `shortlink` and refuses `NODE_ENV=production`.
 It only replaces users under `@seed.shortlink.test` and their data. Password: `SEED_PASSWORD`, or random and printed once.
 
