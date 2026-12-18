@@ -14,8 +14,11 @@ async function bootstrap(): Promise<void> {
     bodyParser: false,
   });
   configureApp(app, config);
-  await app.listen(config.port);
-  new Logger('Bootstrap').log(`API listening on :${config.port} (${config.nodeEnv})`);
+  if (config.host) await app.listen(config.port, config.host);
+  else await app.listen(config.port);
+  new Logger('Bootstrap').log(
+    `API listening on ${config.host ?? ''}:${config.port} (${config.nodeEnv})`,
+  );
 }
 
 void bootstrap();

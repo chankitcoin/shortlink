@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { normalizeDomain } from '../common/domain';
 import { loadSmtpConfig, SmtpConfig } from '../mail/smtp-config';
 import { ConfigError } from './config-error';
@@ -26,6 +27,8 @@ export interface AppConfig {
   nodeEnv: string;
   isProduction: boolean;
   port: number;
+  /** Address to listen on (HOST). Unset = every interface (Node default). */
+  host?: string;
   appUrl: string;
   apiUrl: string;
   /** Host of short links (self-reference check, shortUrl). */
@@ -97,6 +100,14 @@ function trustProxy(raw: string | undefined, prod: boolean): AppConfig['trustPro
 }
 
 /** "Bad.test, .evil.test., xn--..." → ['bad.test', 'evil.test', ...]. Invalid entries fail the boot. */
+/** HOST: blank = unset (listen everywhere, as before); otherwise an IP address or "localhost". */
+export function parseHost(raw: string | undefined): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  if (value === 'localhost' || isIP(value) !== 0) return value;
+  throw new ConfigError(`HOST "${value}" must be an IP address (e.g. 127.0.0.1) or "localhost"`);
+}
+
 export function parseBlocklist(raw: string | undefined): string[] {
   if (!raw) return [];
   const out = new Set<string>();
@@ -155,6 +166,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     nodeEnv,
     isProduction,
     port: envInt('PORT', 4000, { min: 0, max: 65_535 }, env),
+    host: parseHost(env.HOST),
     appUrl,
     apiUrl,
     shortHost: new URL(appUrl).hostname,
