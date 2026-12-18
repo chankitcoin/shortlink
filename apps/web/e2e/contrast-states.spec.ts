@@ -139,7 +139,7 @@ async function checkControls(page: Page, scope: Locator, where: string) {
     for (const l of low) problems.push(`${where} hover ${name}: ${l}`);
 
     const edge = await el.evaluate((n) => {
-      if (!n.matches('input:not([type=radio]):not([type=checkbox]), select')) return null;
+      if (!n.matches('input:not([type=checkbox]), select')) return null;
       const cs = getComputedStyle(n);
       return window.__contrast.against(cs.borderTopColor, n.parentElement);
     });
