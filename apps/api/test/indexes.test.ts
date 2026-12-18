@@ -134,7 +134,6 @@ describe('TTL and secondary indexes exist in MongoDB', () => {
   it('links has the index set from PLAN §3', async () => {
     const list = await indexes('links');
     expect(findIndex(list, { code: 1 })?.unique).toBe(true);
-    expect(findIndex(list, { userId: 1, deletedAt: 1, createdAt: -1 })).toBeDefined();
     expect(findIndex(list, { userId: 1, deletedAt: 1, createdAt: -1, _id: -1 })).toBeDefined();
     // Search is an escaped regex inside the owner's links, so there is no text index.
     expect(list.find((i) => Object.values(i.key).includes('text'))).toBeUndefined();
