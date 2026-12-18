@@ -1,6 +1,6 @@
 # Load tests (k6)
 
-**All numbers on this page are LOCAL**: k6, one API process (Node 22), an in-memory MongoDB and a Redis, all on one shared 12-core build machine. They show how the code behaves, **not** how staging or production will behave (no network, no Render Free CPU limit, no Atlas Free 100 ops/s cap). Measured 2026-12-18 on code rebased onto main `ae9f4e5` (before #32; re-check the redirect numbers if the redirect path changes).
+**All numbers on this page are LOCAL**: k6, one API process (Node 22), an in-memory MongoDB and a Redis, all on one shared 12-core build machine. They show how the code behaves, **not** how staging or production will behave (no network, no Render Free CPU limit, no Atlas Free 100 ops/s cap). Measured 2026-12-18 on main `ae9f4e5`; L5 (rate limit 300/min/IP) was repeated on main `bb10fe4`, which includes #32 (IPv6 counted as /64): still 300 x 302 then 101 x 429 (load average 6.1 at start). The other scenarios were not repeated; re-check them if the redirect path changes.
 
 ## How to run
 
