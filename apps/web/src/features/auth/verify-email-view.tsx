@@ -152,7 +152,7 @@ function ResendForm({ defaultEmail }: { defaultEmail: string }) {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+    <form method="post" onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
       <FormField id="resend-email" label="อีเมล" error={errors.email?.message}>
         <Input type="email" autoComplete="email" inputMode="email" {...register('email')} />
       </FormField>
