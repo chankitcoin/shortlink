@@ -354,6 +354,108 @@ test.describe('QR preview: focus after "ลองใหม่"', () => {
   });
 });
 
+/**
+ * "ลองใหม่" disappears while loading. If it fails again the focus must be back on it; if it works
+ * the focus goes to the heading of what was loaded. It must never end up on <body>.
+ */
+test.describe('page loads: focus after "ลองใหม่"', () => {
+  const places = [
+    {
+      name: 'dashboard',
+      path: '/app',
+      fault: '^/stats/overview$',
+      error: 'dashboard-error',
+      heading: 'ภาพรวมสถิติ',
+      loaded: (main: Locator) => main.getByTestId('summary-cards'),
+    },
+    {
+      name: 'links list',
+      path: '/app/links',
+      fault: '^/links$',
+      error: 'links-error',
+      heading: 'ลิงก์ของฉัน',
+      loaded: (main: Locator) => main.getByTestId('link-row').first(),
+    },
+    {
+      name: 'link stats',
+      path: 'promo',
+      fault: '^/links/[^/]+/stats$',
+      error: 'stats-error',
+      heading: 'สถิติ',
+      loaded: (main: Locator) => main.getByRole('img', { name: /กราฟแท่งคลิกรายวัน/ }),
+    },
+    {
+      name: 'link page',
+      path: 'promo',
+      fault: '^/links/[^/]+$',
+      error: 'link-error',
+      heading: 'promo',
+      loaded: (main: Locator) => main.getByTestId('short-url'),
+    },
+  ];
+  type Place = (typeof places)[number];
+
+  /** Opens the page with the load failing, and waits for the error. */
+  const openFailing = async (page: Page, place: Place) => {
+    await page.goto('/login?next=%2Fapp%2Flinks');
+    await login(page, DEMO);
+    const main = page.getByRole('main');
+    await expect(main.getByTestId('link-row').first()).toBeVisible();
+    let path = place.path;
+    if (path === 'promo') {
+      const link = main.getByRole('link', { name: 'promo', exact: true });
+      path = (await link.getAttribute('href'))!;
+    }
+    await setFault(page, unavailable(place.fault, 'GET'));
+    await page.goto(path);
+    const error = main.getByTestId(place.error);
+    const retry = error.getByRole('button', { name: 'ลองใหม่' });
+    await expect(retry).toBeVisible();
+    return { main, error, retry };
+  };
+
+  for (const place of places) {
+    test(`${place.name}: fails again, then works`, async ({ page }) => {
+      const { main, error, retry } = await openFailing(page, place);
+      // The first failure comes from opening the page, not from a button: leave the focus alone.
+      await expect(page.locator('body')).toBeFocused();
+
+      await retry.focus();
+      for (const attempt of [1, 2]) {
+        await page.keyboard.press('Enter');
+        await expect(error).toBeHidden();
+        await expect(error).toBeVisible();
+        await expect(retry, `focus after failure ${attempt}`).toBeFocused({ timeout: 2_000 });
+      }
+
+      await setFault(page, { path: place.fault });
+      await page.keyboard.press('Enter');
+      await expect(error).toBeHidden();
+      await expect(place.loaded(main)).toBeVisible();
+      await expect(main.getByRole('heading', { name: place.heading, exact: true })).toBeFocused({
+        timeout: 2_000,
+      });
+    });
+
+    test(`${place.name}: the focus is not pulled back when the user moved on`, async ({ page }) => {
+      const { main, error, retry } = await openFailing(page, place);
+      const elsewhere = page.getByRole('banner').getByRole('link').first();
+      await retry.press('Enter');
+      await expect(error).toBeHidden();
+      await elsewhere.focus();
+      await expect(error).toBeVisible();
+      await expect(elsewhere).toBeFocused();
+
+      await setFault(page, { path: place.fault });
+      await retry.press('Enter');
+      await expect(error).toBeHidden();
+      await elsewhere.focus();
+      await expect(place.loaded(main)).toBeVisible();
+      await expect(elsewhere).toBeFocused();
+    });
+  }
+});
+
 test('delete account dialog: focus after a failed request', async ({ page }) => {
   await page.goto('/login?next=%2Fapp%2Fsettings');
   await login(page, DEMO);

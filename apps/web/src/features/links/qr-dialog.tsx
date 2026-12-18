@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { Download } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { linksApi, type Link } from '@/lib/api/links';
+import { useLoadRetry } from '@/lib/use-load-retry';
 import { useReturnFocus } from '@/lib/use-return-focus';
 
 type Format = 'png' | 'svg';
@@ -101,23 +102,13 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
  */
 export function QrPanel({ link }: { link: Pick<Link, 'id' | 'code'> }) {
   const qr = useQrImage(link.id);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  // "ลองใหม่" disappears while loading, so the panel holds the focus until there is a button again:
-  // "ลองใหม่" after another failure, the PNG download after a success.
-  const retry = () => {
-    panelRef.current?.focus();
-    qr.retry();
-  };
-  useEffect(() => {
-    if ((qr.url || qr.error) && document.activeElement === panelRef.current) {
-      panelRef.current?.querySelector('button')?.focus();
-    }
-  }, [qr.url, qr.error]);
+  const status = qr.error ? 'error' : qr.url ? 'success' : 'loading';
+  // After a success the focus goes to the first button, the PNG download.
+  const { holdRef, retryRef, retry } = useLoadRetry<HTMLDivElement>(status, qr.retry, 'button');
 
   return (
-    <div ref={panelRef} tabIndex={-1} role="group" aria-label="QR Code">
-      <QrPanelBody link={link} url={qr.url} error={qr.error} onRetry={retry} />
+    <div ref={holdRef} tabIndex={-1} role="group" aria-label="QR Code">
+      <QrPanelBody link={link} url={qr.url} error={qr.error} retryRef={retryRef} onRetry={retry} />
     </div>
   );
 }
@@ -126,18 +117,20 @@ function QrPanelBody({
   link,
   url,
   error,
+  retryRef,
   onRetry,
 }: {
   link: Pick<Link, 'id' | 'code'>;
   url?: string;
   error?: string;
+  retryRef: Ref<HTMLButtonElement>;
   onRetry: () => void;
 }) {
   if (error) {
     return (
       <div className="space-y-2" data-testid="qr-error">
         <Alert variant="error">{error}</Alert>
-        <Button variant="secondary" size="sm" onClick={onRetry}>
+        <Button ref={retryRef} variant="secondary" size="sm" onClick={onRetry}>
           ลองใหม่
         </Button>
       </div>

@@ -10,6 +10,7 @@ import type { StatsOverview } from '@shortlink/shared';
 import { statsApi } from '@/lib/api/stats';
 import { lastDays, numberTh } from '@/lib/dates';
 import { useAsync } from '@/lib/use-async';
+import { useLoadRetry } from '@/lib/use-load-retry';
 import { BreakdownBars } from './breakdown-bars';
 import { DailyChart } from './daily-chart';
 import { Delta } from './delta';
@@ -25,18 +26,24 @@ export function Dashboard() {
     `${range.from}:${range.to}`,
   );
   const data = overview.data;
+  const { holdRef, retryRef, retry } = useLoadRetry<HTMLHeadingElement>(
+    overview.status,
+    overview.reload,
+  );
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">ภาพรวมสถิติ</h1>
+        <h1 ref={holdRef} tabIndex={-1} className="text-2xl font-semibold">
+          ภาพรวมสถิติ
+        </h1>
         <RangeSelect value={days} onChange={setDays} />
       </div>
 
       {overview.status === 'error' && (
         <Card className="space-y-3" data-testid="dashboard-error">
           <Alert variant="error">โหลดสถิติไม่สำเร็จ: {overview.error.messageTh}</Alert>
-          <Button variant="secondary" onClick={overview.reload}>
+          <Button ref={retryRef} variant="secondary" onClick={retry}>
             ลองใหม่
           </Button>
         </Card>

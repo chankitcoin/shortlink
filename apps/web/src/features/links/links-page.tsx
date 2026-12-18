@@ -44,6 +44,7 @@ import {
 import { useAuth } from '@/lib/auth/auth-provider';
 import { bangkokDate, formatDate, numberTh } from '@/lib/dates';
 import { useAsync } from '@/lib/use-async';
+import { useLoadRetry } from '@/lib/use-load-retry';
 import { CopyButton } from './copy-button';
 import { DeleteLinkDialog } from './delete-link-dialog';
 import { CreateLinkDialog, EditLinkDialog } from './link-form-dialog';
@@ -143,6 +144,7 @@ export function LinksPage() {
       ),
     key,
   );
+  const { holdRef, retryRef, retry } = useLoadRetry<HTMLHeadingElement>(list.status, list.reload);
 
   const total = list.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / LINKS_PAGE_SIZE));
@@ -213,7 +215,9 @@ export function LinksPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">ลิงก์ของฉัน</h1>
+        <h1 ref={holdRef} tabIndex={-1} className="text-2xl font-semibold">
+          ลิงก์ของฉัน
+        </h1>
         <div className="flex flex-col items-end gap-1">
           <Button
             variant="accent"
@@ -302,7 +306,7 @@ export function LinksPage() {
       {list.status === 'error' && (
         <Card className="space-y-3" data-testid="links-error">
           <Alert variant="error">โหลดรายการลิงก์ไม่สำเร็จ: {list.error.messageTh}</Alert>
-          <Button variant="secondary" onClick={list.reload}>
+          <Button ref={retryRef} variant="secondary" onClick={retry}>
             ลองใหม่
           </Button>
         </Card>
