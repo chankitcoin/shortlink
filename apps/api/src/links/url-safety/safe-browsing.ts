@@ -9,7 +9,10 @@ export abstract class SafeBrowsingClient {
   abstract check(url: string): Promise<SafetyVerdict>;
 }
 
-/** Dev/test without SAFE_BROWSING_API_KEY: every URL counts as safe. Production refuses to boot without a key. */
+/**
+ * Dev/test without SAFE_BROWSING_API_KEY, or LOCAL_ONLY_MODE: every URL counts as safe.
+ * Otherwise production refuses to boot without a key.
+ */
 export class NoopSafeBrowsingClient extends SafeBrowsingClient {
   async check(): Promise<SafetyVerdict> {
     return 'safe';

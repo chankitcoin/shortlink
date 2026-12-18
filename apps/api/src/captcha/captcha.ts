@@ -24,12 +24,15 @@ export class TurnstileVerifier extends CaptchaVerifier {
 
   async verify(token: string, ip: string, action: CaptchaAction): Promise<boolean> {
     if (!token || token.length > 2048) return false;
+    const secret = this.config.turnstileSecret;
+    // Config allows this only with loopback URLs, and public requests never get here (local-only.ts).
+    if (secret === null) return this.config.localOnly;
     try {
       const res = await fetch(SITEVERIFY, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
-          secret: this.config.turnstileSecret,
+          secret,
           response: token,
           remoteip: ip,
         }),
@@ -42,7 +45,7 @@ export class TurnstileVerifier extends CaptchaVerifier {
       };
       if (data.success !== true) return false;
       // Test keys answer with Cloudflare's own hostname. Production refuses to start with them.
-      if (TURNSTILE_TEST_SECRETS.includes(this.config.turnstileSecret)) return true;
+      if (TURNSTILE_TEST_SECRETS.includes(secret)) return true;
       if (data.hostname === this.config.shortHost && data.action === action) return true;
       // Also what a wrong APP_URL or an old web build looks like, so say it in the log.
       this.logger.warn(

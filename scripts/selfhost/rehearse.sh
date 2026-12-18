@@ -48,7 +48,7 @@ sed -e "s#27480#$MP#; s#6480#$RP#; s#PORT=4480#PORT=$AP#" \
     -e "s#^TURNSTILE_SECRET=.*#TURNSTILE_SECRET=rehearsal-not-a-real-secret-0000#; s#^SAFE_BROWSING_API_KEY=.*#SAFE_BROWSING_API_KEY=rehearsal-not-a-real-key#" \
     -e "s#short.macdev.online#short.rehearsal.invalid#" \
     "$REPO/deploy/selfhost/env/api.env.example" >"$E/api.env"
-sed -e "s#4480#$AP#" "$REPO/deploy/selfhost/env/web.env.example" >"$E/web.env"
+sed -e "s#4480#$AP#" -e "s#^NEXT_PUBLIC_TURNSTILE_SITE_KEY=.*#NEXT_PUBLIC_TURNSTILE_SITE_KEY=rehearsal-not-a-real-key#" "$REPO/deploy/selfhost/env/web.env.example" >"$E/web.env"
 check "no CHANGE_ME left in the rehearsal api.env" bash -c "! grep -q CHANGE_ME '$E/api.env'"
 
 # ---- 3) databases (auth ON, loopback only) ----------------------------------------------------------------------
@@ -153,6 +153,26 @@ if incwd bash "$T/clone/scripts/selfhost/release.sh" switch "${R1}-broken" >"$T/
 fi
 check "gc keeps current + previous + newest 3" incwd bash "$T/clone/scripts/selfhost/release.sh" gc
 check "after all that the site still answers" bash -c "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$WP/api/v1/health | grep -qx 200"
+
+# ---- 7b) local-only mode: usable here, refused through a public name, and the tunnel check says no -----------------
+CP() { env SHORTLINK_ROOT="$O" WEB_PORT=$WP PUBLIC_HOST=short.rehearsal.invalid WAIT=20 bash "$REPO/scripts/selfhost/check-public.sh"; }
+st() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$@"; }
+api_up() { for _ in $(seq 1 30); do [ "$(st "http://127.0.0.1:$AP/api/v1/health")" = 200 ] && return 0; sleep 1; done; return 1; }
+check "check-public allows a release with the protections on" CP
+cp "$E/api.env" "$E/api.env.full"
+sed -i 's#^TURNSTILE_SECRET=.*#TURNSTILE_SECRET=CHANGE_ME#' "$E/api.env"
+check "the API refuses to start with CHANGE_ME and names the variable" bash -c "set -a; . '$E/api.env'; set +a; cd '$O/current'; ! timeout 20 node apps/api/dist/main.js >'$T/cm.log' 2>&1 && grep -q 'TURNSTILE_SECRET still has the example value' '$T/cm.log'"
+sed -i 's#^LOCAL_ONLY_MODE=.*#LOCAL_ONLY_MODE=true#' "$E/api.env"
+check "local-only mode refuses a public APP_URL" bash -c "set -a; . '$E/api.env'; set +a; cd '$O/current'; ! timeout 20 node apps/api/dist/main.js >'$T/cm.log' 2>&1 && grep -q 'APP_URL must be a loopback address' '$T/cm.log'"
+sed -i -E "s#^(APP_URL|API_URL)=.*#\\1=http://127.0.0.1:$WP#" "$E/api.env"
+"$T/restart.sh" api
+check "local-only mode starts without the two keys" api_up
+check "local-only mode answers on 127.0.0.1 and refuses the public name" bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$WP/api/v1/health)\" = 200 ] && [ \"\$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: short.rehearsal.invalid' http://127.0.0.1:$WP/rehearsal)\" = 403 ]"
+if CP >"$T/last.out" 2>&1; then bad "check-public refuses local-only mode (API)"; else grep -q 'LOCAL_ONLY_MODE=true' "$T/last.out" && ok "check-public refuses local-only mode (API)" || { bad "check-public refuses local-only mode (API)"; cat "$T/last.out"; }; fi
+sed -i 's#mode=public#mode=local-only#' "$O/current/RELEASE"
+if CP >"$T/last.out" 2>&1; then bad "check-public refuses a local-only web build"; else grep -q 'running web build' "$T/last.out" && ok "check-public refuses a local-only web build" || { bad "check-public refuses a local-only web build"; cat "$T/last.out"; }; fi
+sed -i 's#mode=local-only#mode=public#' "$O/current/RELEASE"; cp "$E/api.env.full" "$E/api.env"; "$T/restart.sh" api
+check "protections back on: the site may go public again" bash -c "for _ in \$(seq 1 30); do [ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$AP/api/v1/health)\" = 200 ] && break; sleep 1; done; SHORTLINK_ROOT='$O' WEB_PORT=$WP PUBLIC_HOST=short.rehearsal.invalid WAIT=5 bash '$REPO/scripts/selfhost/check-public.sh'"
 
 # ---- 8) systemd units -------------------------------------------------------------------------------------------
 mkdir -p "$T/units"

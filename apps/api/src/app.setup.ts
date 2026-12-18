@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppConfig } from './config/app-config';
 import { AllExceptionsFilter } from './common/http-exception.filter';
+import { refusePublicRequests } from './common/local-only';
 import { createValidationPipe } from './common/validation';
 
 export const API_PREFIX = 'api/v1';
@@ -62,6 +63,7 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  if (config.localOnly) app.use(refusePublicRequests);
   // After helmet/CORS/no-store, so 400/413 parser errors carry the same headers.
   express.useBodyParser('json', { limit: '16kb', reviver: refusePrototypeKeys });
   app.use(cookieParser());
