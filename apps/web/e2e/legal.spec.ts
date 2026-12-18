@@ -44,7 +44,7 @@ test('legal pages on a phone: no sideways scroll, 44px links, footer clear of th
 
   await page.goto('/login?next=%2Fapp%2Flinks');
   await login(page, DEMO);
-  await expect(page.getByTestId('link-row').first()).toBeVisible();
+  await expect(page.getByRole('main').getByText(/หน้า 1 \/ 2/)).toBeVisible();
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   const link = page.getByRole('contentinfo').getByRole('link', { name: PAGES[1]!.title });
   const tabs = page.getByRole('navigation', { name: 'เมนูหลัก (มือถือ)' });
