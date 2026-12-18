@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Ref } from 'react';
 import NextLink from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight, ChevronLeft, Pencil, Power, Trash2 } from 'lucide-react';
@@ -18,6 +18,7 @@ import type { LinkStats } from '@shortlink/shared';
 import { statsApi } from '@/lib/api/stats';
 import { formatDateTime, lastDays, numberTh } from '@/lib/dates';
 import { useAsync } from '@/lib/use-async';
+import { useLoadRetry } from '@/lib/use-load-retry';
 import { useReturnFocus } from '@/lib/use-return-focus';
 import { CopyButton } from './copy-button';
 import { DeleteLinkDialog } from './delete-link-dialog';
@@ -37,8 +38,56 @@ const backLink = (
 
 export function LinkDetail() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const link = useAsync<Link>((signal) => linksApi.get(id, signal), id);
+  // The heading is the link's own code, so it is not there yet while loading: the page holds the focus.
+  const { holdRef, retryRef, retry } = useLoadRetry<HTMLDivElement>(link.status, link.reload, 'h1');
+
+  return (
+    <div ref={holdRef} tabIndex={-1} role="group" aria-label="รายละเอียดลิงก์">
+      {link.data ? (
+        <LinkView data={link.data} onChange={link.setData} />
+      ) : link.status === 'error' ? (
+        <LinkLoadError error={link.error} retryRef={retryRef} onRetry={retry} />
+      ) : (
+        <div role="status" className="space-y-4" data-testid="link-loading">
+          <span className="sr-only">กำลังโหลดลิงก์</span>
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-40 rounded-xl" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LinkLoadError({
+  error,
+  retryRef,
+  onRetry,
+}: {
+  error: ApiError;
+  retryRef: Ref<HTMLButtonElement>;
+  onRetry: () => void;
+}) {
+  const missing = error.code === 'NOT_FOUND';
+  return (
+    <div className="space-y-4">
+      {backLink}
+      <Card className="space-y-3" data-testid="link-error">
+        <Alert variant="error">
+          {missing ? 'ไม่พบลิงก์นี้ อาจถูกลบไปแล้ว หรือไม่ใช่ลิงก์ของคุณ' : error.messageTh}
+        </Alert>
+        {!missing && (
+          <Button ref={retryRef} variant="secondary" onClick={onRetry}>
+            ลองใหม่
+          </Button>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function LinkView({ data, onChange }: { data: Link; onChange: (link: Link) => void }) {
+  const router = useRouter();
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,36 +95,6 @@ export function LinkDetail() {
   const toggleRef = useReturnFocus(toggled && !busy);
   const [notice, setNotice] = useState<string | null>(null);
 
-  if (link.status === 'error' && !link.data) {
-    const missing = link.error.code === 'NOT_FOUND';
-    return (
-      <div className="space-y-4">
-        {backLink}
-        <Card className="space-y-3" data-testid="link-error">
-          <Alert variant="error">
-            {missing ? 'ไม่พบลิงก์นี้ อาจถูกลบไปแล้ว หรือไม่ใช่ลิงก์ของคุณ' : link.error.messageTh}
-          </Alert>
-          {!missing && (
-            <Button variant="secondary" onClick={link.reload}>
-              ลองใหม่
-            </Button>
-          )}
-        </Card>
-      </div>
-    );
-  }
-
-  if (!link.data) {
-    return (
-      <div role="status" className="space-y-4" data-testid="link-loading">
-        <span className="sr-only">กำลังโหลดลิงก์</span>
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-40 rounded-xl" />
-      </div>
-    );
-  }
-
-  const data = link.data;
   const blocked = data.status === 'blocked';
 
   const toggle = async () => {
@@ -84,7 +103,7 @@ export function LinkDetail() {
     setError(null);
     try {
       const saved = await linksApi.update(data.id, { isActive: !data.isActive });
-      link.setData(saved);
+      onChange(saved);
       setNotice(saved.isActive ? 'เปิดใช้งานลิงก์แล้ว' : 'ปิดใช้งานลิงก์แล้ว');
     } catch (e) {
       setError(e instanceof ApiError ? e.messageTh : 'บันทึกไม่สำเร็จ กรุณาลองใหม่');
@@ -97,7 +116,9 @@ export function LinkDetail() {
     <div className="space-y-4">
       {backLink}
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 truncate text-2xl font-semibold">{data.code}</h1>
+        <h1 tabIndex={-1} className="min-w-0 truncate text-2xl font-semibold">
+          {data.code}
+        </h1>
         <LinkStatusBadge link={data} />
       </div>
       {data.title && <p className="break-words text-muted-foreground">{data.title}</p>}
@@ -167,7 +188,7 @@ export function LinkDetail() {
         onOpenChange={(open) => setDialog(open ? 'edit' : null)}
         link={data}
         onSaved={(saved) => {
-          link.setData(saved);
+          onChange(saved);
           setNotice('บันทึกแล้ว');
         }}
       />
@@ -189,17 +210,20 @@ function LinkStatsSection({ id }: { id: string }) {
     `${id}:${range.from}:${range.to}`,
   );
   const data = stats.data;
+  const { holdRef, retryRef, retry } = useLoadRetry<HTMLHeadingElement>(stats.status, stats.reload);
 
   return (
     <section className="space-y-4" aria-label="สถิติของลิงก์">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">สถิติ</h2>
+        <h2 ref={holdRef} tabIndex={-1} className="text-xl font-semibold">
+          สถิติ
+        </h2>
         <RangeSelect value={days} onChange={setDays} />
       </div>
       {stats.status === 'error' && (
         <Card className="space-y-3" data-testid="stats-error">
           <Alert variant="error">โหลดสถิติไม่สำเร็จ: {stats.error.messageTh}</Alert>
-          <Button variant="secondary" onClick={stats.reload}>
+          <Button ref={retryRef} variant="secondary" onClick={retry}>
             ลองใหม่
           </Button>
         </Card>
