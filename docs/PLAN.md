@@ -51,7 +51,7 @@
 | users | _id, email, passwordHash, name, role (user/admin), emailVerified, createdAt | email (unique) |
 | refreshTokens | _id, userId, tokenHash, expiresAt, revokedAt | userId; expiresAt (TTL ลบอัตโนมัติเมื่อหมดอายุ) |
 | passwordResets | _id, userId, tokenHash, expiresAt | expiresAt (TTL ~1 ชม.) |
-| links | _id, userId, code, originalUrl, title, isActive, status (ok/flagged/blocked), clickCount, expiresAt (nice), createdAt, updatedAt | code (unique); {userId, deletedAt, createdAt:-1} (ค้นหาใช้ regex ที่ escape แล้ว ภายในลิงก์ของเจ้าของเท่านั้น) |
+| links | _id, userId, code, originalUrl, title, isActive, status (ok/flagged/blocked), clickCount, expiresAt (nice), createdAt, updatedAt | code (unique); {userId, deletedAt, createdAt:-1}; {userId, deletedAt, createdAt:-1, _id:-1} (หน้ารายการลิงก์ ไม่ต้องเรียงในหน่วยความจำ) (ค้นหาใช้ regex ที่ escape แล้ว ภายในลิงก์ของเจ้าของเท่านั้น) |
 | clicks (time series) | timestamp, meta: {linkId, userId}, ipHash, country, device, browser, referrer | timeField=timestamp, metaField=meta; **TTL เก็บข้อมูลดิบ 90 วัน** (expireAfterSeconds) |
 | linkDailyStats | linkId, userId, date, total, byCountry{}, byDevice{}, byReferrer{} | {linkId, date} (unique); {userId, date} — เก็บถาวร |
 | blockedDomains | domain, reason, createdAt | domain (unique) |

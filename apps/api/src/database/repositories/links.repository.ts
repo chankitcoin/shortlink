@@ -22,8 +22,9 @@ export class LinksRepository extends OwnedRepository<Link> {
 
   /**
    * Owner's links, optional search, status and isActive filters. `_id` breaks ties so pages never
-   * overlap. The search has no index of its own: it reads only this owner's links, which the
-   * { userId, deletedAt, createdAt } index selects first.
+   * overlap. Sorting by createdAt walks { userId, deletedAt, createdAt, _id } (either direction), so
+   * a page is read without sorting the owner's whole list. The search has no index of its own: it
+   * reads only this owner's links, which the same index selects first.
    */
   async list(
     userId: OwnerId,
