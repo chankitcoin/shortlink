@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "jest --runInBand",
+    "test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --runInBand",
     "seed": "ts-node -r tsconfig-paths/register src/seed/seed.ts",
     "seed:memory": "ts-node -r tsconfig-paths/register src/seed/seed.ts --memory",
     "start": "node dist/main.js",
@@ -43,7 +43,7 @@
     "helmet": "^9.0.0",
     "ioredis": "^6.2.0",
     "ipaddr.js": "^2.5.0",
-    "mongoose": "^8.24.15",
+    "mongoose": "^9.13.6",
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"

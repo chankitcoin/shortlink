@@ -1,6 +1,6 @@
 import './mongoose.config';
 import {
-  FilterQuery,
+  QueryFilter,
   Model,
   PipelineStage,
   ProjectionType,
@@ -58,7 +58,7 @@ export abstract class OwnedRepository<T> {
     return new Types.ObjectId(userId);
   }
 
-  protected scope(userId: OwnerId, filter: Plain = {}): FilterQuery<T> {
+  protected scope(userId: OwnerId, filter: Plain = {}): QueryFilter<T> {
     const root = this.ownerPath.split('.')[0] as string;
     for (const key of Object.keys(filter)) {
       // The owner path, anything under it, or its parent object as a whole. Sibling paths such as
@@ -71,7 +71,7 @@ export abstract class OwnedRepository<T> {
     }
     const scoped: Plain = { ...filter, [this.ownerPath]: this.ownerId(userId) };
     if (this.softDeletePath) scoped[this.softDeletePath] = null;
-    return scoped as FilterQuery<T>;
+    return scoped as QueryFilter<T>;
   }
 
   protected static parseId(id: unknown): Types.ObjectId | null {
@@ -153,7 +153,7 @@ export abstract class OwnedRepository<T> {
   /** Account deletion (DELETE /me): permanently remove every document of this user, soft-deleted ones included. */
   async purgeAllForUser(userId: OwnerId): Promise<number> {
     const res = await this.model
-      .deleteMany({ [this.ownerPath]: this.ownerId(userId) } as FilterQuery<T>)
+      .deleteMany({ [this.ownerPath]: this.ownerId(userId) } as QueryFilter<T>)
       .exec();
     return res.deletedCount;
   }
