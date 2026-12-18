@@ -12,6 +12,7 @@ import {
   Validate,
   ValidatorConstraint,
   ValidatorConstraintInterface,
+  ValidateIf,
 } from 'class-validator';
 import { MAX_URL_LENGTH } from '@shortlink/shared';
 import { LINK_SORTS, LinkSort } from '../../database/repositories/links.repository';
@@ -31,6 +32,12 @@ const digits = ({ value }: { value: unknown }) =>
 const boolFlag = ({ value }: { value: unknown }) =>
   value === 'true' ? true : value === 'false' ? false : value;
 
+/**
+ * The field may be left out, but `null` is validated (and refused). `@IsOptional()` would skip
+ * every check for null and let it reach the service and the database.
+ */
+const IsDefinedOrMissing = () => ValidateIf((_, value) => value !== undefined);
+
 export const LIST_LIMIT_MAX = 100;
 export const TITLE_MAX = 200;
 export const LINK_STATUSES: LinkStatus[] = ['ok', 'flagged', 'blocked'];
@@ -42,12 +49,12 @@ export class CreateLinkDto {
   originalUrl!: string;
 
   /** Format and reserved words are checked in LinksService (ALIAS_RESERVED needs its own code). */
-  @IsOptional()
+  @IsDefinedOrMissing()
   @IsString()
   @MaxLength(64)
   alias?: string;
 
-  @IsOptional()
+  @IsDefinedOrMissing()
   @Transform(trim)
   @IsString()
   @MaxLength(TITLE_MAX)
@@ -55,19 +62,19 @@ export class CreateLinkDto {
 }
 
 export class UpdateLinkDto {
-  @IsOptional()
+  @IsDefinedOrMissing()
   @IsString()
   @IsNotEmpty()
   @MaxLength(MAX_URL_LENGTH)
   originalUrl?: string;
 
-  @IsOptional()
+  @IsDefinedOrMissing()
   @Transform(trim)
   @IsString()
   @MaxLength(TITLE_MAX)
   title?: string;
 
-  @IsOptional()
+  @IsDefinedOrMissing()
   @IsBoolean()
   isActive?: boolean;
 }

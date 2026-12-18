@@ -3,7 +3,8 @@ import type { CookieOptions, Request, Response } from 'express';
 import { ClientIp } from '../common/request-context';
 import { AuthRateLimitGuard } from '../rate-limit/auth-rate-limit.guard';
 import { REFRESH_TOKEN_TTL_SECONDS } from '../database/constants';
-import { AuthService, UserView } from './auth.service';
+import { ApiError } from '../common/api-error';
+import { AuthService, RefreshBusyError, UserView } from './auth.service';
 import { EmailCaptchaDto, LoginDto, RegisterDto, ResetPasswordDto, TokenDto } from './dto/auth.dto';
 
 export const REFRESH_COOKIE = 'refresh_token';
@@ -67,7 +68,13 @@ export class AuthController {
       this.setRefreshCookie(res, refreshToken);
       return { accessToken };
     } catch (err) {
-      res.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
+      // Only a dead session clears the cookie. After a database error, or when one of many tabs
+      // is refused, the cookie in the browser may still be (or already be replaced by) a good one.
+      const dead =
+        err instanceof ApiError &&
+        err.code === 'UNAUTHORIZED' &&
+        !(err instanceof RefreshBusyError);
+      if (dead) res.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
       throw err;
     }
   }

@@ -13,7 +13,8 @@ const OBJECT_ID_HEX = /^[0-9a-f]{24}$/;
 
 /**
  * Bearer access JWT (HS256 only, so alg=none or RS/HS confusion is rejected). The user must still
- * exist, so a token of a deleted account stops working at once (test plan §2.14).
+ * exist, so a token of a deleted account stops working at once (test plan §2.14), and so do
+ * tokens issued before the last password reset.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -46,10 +47,13 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const user = await this.users
-      .findById(payload.sub, { emailVerified: 1 })
-      .lean<{ emailVerified: boolean }>()
+      .findById(payload.sub, { emailVerified: 1, sessionsValidFrom: 1 })
+      .lean<{ emailVerified: boolean; sessionsValidFrom?: Date | null }>()
       .exec();
     if (!user) throw new ApiError('UNAUTHORIZED');
+    // `iat` has 1 s resolution, so compare whole seconds.
+    const validFrom = Math.floor((user.sessionsValidFrom?.getTime() ?? 0) / 1000);
+    if (!((payload.iat ?? 0) >= validFrom)) throw new ApiError('UNAUTHORIZED');
     req.user = { id: payload.sub, emailVerified: user.emailVerified };
     return true;
   }

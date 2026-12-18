@@ -17,6 +17,8 @@ import { LinkCacheService } from '../redis/link-cache.service';
  * POST /me/delete (ARCHITECTURE §10.3–4). Order matters, so a crash half-way never frees a code:
  * 1. copy every code (deleted links too) into retiredCodes, 2. drop redirect cache entries,
  * 3. delete links, clicks, daily stats, tokens and finally the user.
+ * 4. repeat 1-3 for whatever a request that was already running wrote meanwhile. Requests that
+ *    finish even later see that the user is gone (`keepIfOwnerExists`) and clean up themselves.
  */
 @Injectable()
 export class AccountDeletionService {
@@ -37,6 +39,24 @@ export class AccountDeletionService {
 
   async deleteAccount(userId: string): Promise<void> {
     const uid = new Types.ObjectId(userId);
+    const codes = await this.purge(uid);
+    await this.users.deleteOne({ _id: uid }).exec();
+    codes.push(...(await this.purge(uid)));
+    this.logger.log(`Account deleted; ${codes.length} code(s) retired`);
+  }
+
+  /**
+   * Call after writing a document for `userId`: true when the account still exists. Otherwise
+   * everything written for it since the deletion is removed and the codes are retired.
+   */
+  async keepIfOwnerExists(userId: string): Promise<boolean> {
+    const uid = new Types.ObjectId(userId);
+    if (await this.users.exists({ _id: uid }).exec()) return true;
+    await this.purge(uid);
+    return false;
+  }
+
+  private async purge(uid: Types.ObjectId): Promise<string[]> {
     const codes = await this.links.allCodesForUser(uid);
     await this.retire(codes);
     await this.linkCache.invalidate(codes);
@@ -49,8 +69,7 @@ export class AccountDeletionService {
       this.resets.deleteMany({ userId: uid }).exec(),
       this.verifications.deleteMany({ userId: uid }).exec(),
     ]);
-    await this.users.deleteOne({ _id: uid }).exec();
-    this.logger.log(`Account deleted; ${codes.length} code(s) retired`);
+    return codes;
   }
 
   private async retire(codes: string[]): Promise<void> {

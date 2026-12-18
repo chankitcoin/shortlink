@@ -15,7 +15,10 @@ export function isPublicIp(address: string): boolean {
   if (ip.kind() === 'ipv6' && (ip as ipaddr.IPv6).isIPv4MappedAddress()) {
     ip = (ip as ipaddr.IPv6).toIPv4Address();
   }
-  return ip.range() === 'unicast';
+  if (ip.range() !== 'unicast') return false;
+  // Global unicast IPv6 is 2000::/3 only. Outside it ipaddr.js still says "unicast", e.g. for the
+  // old IPv4-compatible form ::7f00:1 (= 127.0.0.1).
+  return ip.kind() === 'ipv4' || ((ip as ipaddr.IPv6).parts[0] ?? 0) >> 13 === 1;
 }
 
 export function isIpLiteral(host: string): boolean {

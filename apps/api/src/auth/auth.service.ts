@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import { Model, Types } from 'mongoose';
@@ -16,15 +16,27 @@ import {
 import { trusted } from '../database/mongoose.config';
 import { EmailVerification, PasswordReset, RefreshToken, User } from '../database/schemas';
 import { CaptchaVerifier } from '../captcha/captcha';
-import { MailService } from '../mail/mail.service';
+import { MailMessage, MailService } from '../mail/mail.service';
 import { duplicateSignupMail, passwordResetMail, verifyEmailMail } from '../mail/templates';
 import { IpHasher } from '../rate-limit/ip-hasher.service';
-import { RateLimiterService } from '../rate-limit/rate-limiter.service';
+import { HitResult, RateLimiterService } from '../rate-limit/rate-limiter.service';
 import { EmailCaptchaDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 /** ARCHITECTURE §4: 5 wrong passwords per email+IP within 15 minutes → temporary lock. */
 export const LOGIN_LOCK = { maxFailures: 5, windowSeconds: 15 * 60 } as const;
+
+/** Wrong passwords on POST /me/delete, per account: the caller already holds a session. */
+export const PASSWORD_CHECK_LOCK = { maxFailures: 5, windowSeconds: 15 * 60 } as const;
+/** Mails one address can be sent per hour and kind, whoever asks (no mail bombing). */
+export const MAIL_LIMIT = { limit: 5, windowSeconds: 60 * 60 } as const;
+
+/** Too many refreshes of one token at once: this request is refused, the session lives on. */
+export class RefreshBusyError extends ApiError {
+  constructor() {
+    super('UNAUTHORIZED');
+  }
+}
 
 export interface UserView {
   id: string;
@@ -38,6 +50,8 @@ export interface UserView {
 export interface AccessTokenPayload {
   sub: string;
   typ: 'access';
+  /** Seconds since the epoch, added by the JWT library. */
+  iat?: number;
 }
 
 interface Issued {
@@ -64,9 +78,10 @@ export function toUserView(u: UserLean): UserView {
 }
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleDestroy {
   private readonly logger = new Logger(AuthService.name);
   private dummyHash?: Promise<string>;
+  private readonly outbox = new Set<Promise<void>>();
 
   constructor(
     @InjectModel(User.name) private readonly users: Model<User>,
@@ -82,19 +97,26 @@ export class AuthService {
     private readonly ipHasher: IpHasher,
   ) {}
 
+  /** Let mails that are still being handed over finish before the process stops. */
+  async onModuleDestroy(): Promise<void> {
+    await Promise.all(this.outbox);
+  }
+
   // ---------- register / verify ----------
 
   async register(dto: RegisterDto, ip: string): Promise<UserView> {
     await this.requireCaptcha(dto.captchaToken, ip);
     // Hash first on both paths so a duplicate email takes the same time (§9.1, no enumeration).
     const passwordHash = await argon2.hash(dto.password, ARGON2_OPTIONS);
+    const mayNotify = await this.mayMail('duplicate-signup', dto.email);
     try {
       const created = await this.users.create({ email: dto.email, passwordHash, name: dto.name });
       await this.sendVerification(created._id, created.email);
       return toUserView(created.toObject());
     } catch (err) {
       if (!isDuplicateKey(err)) throw err;
-      await this.sendMail(duplicateSignupMail(this.config.appUrl, dto.email));
+      await this.sameWorkForUnknown(this.verifications);
+      if (mayNotify) this.sendMail(duplicateSignupMail(this.config.appUrl, dto.email));
       // Same 201 body shape as a new account; the id is random and belongs to nobody.
       return {
         id: new Types.ObjectId().toHexString(),
@@ -116,8 +138,10 @@ export class AuthService {
   /** Always resolves the same way; mail goes out only for an existing, unverified account. */
   async resendVerification(dto: EmailCaptchaDto, ip: string): Promise<void> {
     await this.requireCaptcha(dto.captchaToken, ip);
+    if (!(await this.mayMail('verify-email', dto.email))) return;
     const user = await this.users.findOne({ email: dto.email }).lean<UserLean>().exec();
     if (user && !user.emailVerified) await this.sendVerification(user._id, user.email);
+    else await this.sameWorkForUnknown(this.verifications);
   }
 
   private async sendVerification(userId: Types.ObjectId, email: string): Promise<void> {
@@ -128,19 +152,14 @@ export class AuthService {
       tokenHash: sha256(token),
       expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_SECONDS * 1000),
     });
-    await this.sendMail(verifyEmailMail(this.config.appUrl, email, token));
+    this.sendMail(verifyEmailMail(this.config.appUrl, email, token));
   }
 
   // ---------- login / refresh / logout ----------
 
   async login(dto: LoginDto, ip: string): Promise<Issued & { user: UserView }> {
-    const lockKey = `lock:login:${sha256(dto.email).slice(0, 32)}:${this.ipHasher.hash(ip)}`;
-    const lock = await this.limiter.peek(lockKey);
-    if (lock.count >= LOGIN_LOCK.maxFailures) {
-      throw new ApiError('ACCOUNT_LOCKED', 'Too many failed attempts, try again later', {
-        retryAfterSeconds: lock.retryAfter,
-      });
-    }
+    const lockKey = `lock:login:${sha256(dto.email).slice(0, 32)}:${this.ipHasher.hashNetwork(ip)}`;
+    await this.countAttempt(lockKey, LOGIN_LOCK);
 
     const user = await this.users
       .findOne({ email: dto.email })
@@ -149,17 +168,17 @@ export class AuthService {
       .exec();
     // Unknown email still runs argon2 so both cases take about the same time.
     const ok = await this.verifyPassword(user?.passwordHash, dto.password);
-    if (!user || !ok) {
-      try {
-        await this.limiter.hit(lockKey, LOGIN_LOCK.maxFailures, LOGIN_LOCK.windowSeconds);
-      } catch {
-        throw new ApiError('SERVICE_UNAVAILABLE');
-      }
-      throw new ApiError('INVALID_CREDENTIALS', INVALID_CREDENTIALS_MESSAGE);
-    }
+    if (!user || !ok) throw new ApiError('INVALID_CREDENTIALS', INVALID_CREDENTIALS_MESSAGE);
 
     await this.limiter.reset(lockKey);
-    const issued = await this.issueTokens(user._id, new Types.ObjectId());
+    const familyId = new Types.ObjectId();
+    const issued = await this.issueTokens(user._id, familyId);
+    // A password reset or account deletion that ran since we read the hash must win.
+    const { _id, passwordHash } = user;
+    if (!(await this.users.exists({ _id, passwordHash }).exec())) {
+      await this.refreshTokens.deleteMany({ familyId }).exec();
+      throw new ApiError('INVALID_CREDENTIALS', INVALID_CREDENTIALS_MESSAGE);
+    }
     return { ...issued, user: toUserView(user) };
   }
 
@@ -213,7 +232,7 @@ export class AuthService {
       !!current?.rotatedAt && current.rotatedAt >= graceStart && !current.familyRevokedAt;
     if (inWindow) {
       // Grace budget used up by a burst: refuse this one request, keep the session alive.
-      throw new ApiError('UNAUTHORIZED');
+      throw new RefreshBusyError();
     }
     await this.revokeFamily(doc.familyId, now);
     this.logger.warn(`Refresh token reuse detected; family ${doc.familyId.toHexString()} revoked`);
@@ -270,8 +289,10 @@ export class AuthService {
 
   async forgotPassword(dto: EmailCaptchaDto, ip: string): Promise<void> {
     await this.requireCaptcha(dto.captchaToken, ip);
+    // Over the cap nothing changes either, so the last link sent stays valid.
+    if (!(await this.mayMail('password-reset', dto.email))) return;
     const user = await this.users.findOne({ email: dto.email }).lean<UserLean>().exec();
-    if (!user) return;
+    if (!user) return this.sameWorkForUnknown(this.resets);
     const token = randomToken();
     await this.resets.deleteMany({ userId: user._id }).exec(); // only the newest link works
     await this.resets.create({
@@ -279,18 +300,21 @@ export class AuthService {
       tokenHash: sha256(token),
       expiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_SECONDS * 1000),
     });
-    await this.sendMail(passwordResetMail(this.config.appUrl, user.email, token));
+    this.sendMail(passwordResetMail(this.config.appUrl, user.email, token));
   }
 
   /** New password, all sessions revoked. Proves the mailbox, so the email counts as verified. */
   async resetPassword(dto: ResetPasswordDto): Promise<void> {
     const doc = await this.takeToken(this.resets, dto.token);
     const passwordHash = await argon2.hash(dto.newPassword, ARGON2_OPTIONS);
+    const now = new Date(Date.now());
     await this.users
-      .updateOne({ _id: doc.userId }, { $set: { passwordHash, emailVerified: true } })
+      .updateOne(
+        { _id: doc.userId },
+        { $set: { passwordHash, emailVerified: true, sessionsValidFrom: now } },
+      )
       .exec();
     await this.resets.deleteMany({ userId: doc.userId }).exec();
-    const now = new Date(Date.now());
     await this.refreshTokens
       .updateMany({ userId: doc.userId, revokedAt: null }, { $set: { revokedAt: now } })
       .exec();
@@ -308,16 +332,60 @@ export class AuthService {
     return toUserView(user);
   }
 
+  /** Throws ACCOUNT_LOCKED after 5 wrong passwords in 15 minutes for this account, from any IP. */
   async checkPassword(userId: string, password: string): Promise<boolean> {
+    const lockKey = `lock:password:${userId}`;
+    await this.countAttempt(lockKey, PASSWORD_CHECK_LOCK);
     const user = await this.users
       .findById(userId)
       .select('+passwordHash')
       .lean<{ passwordHash: string }>()
       .exec();
-    return this.verifyPassword(user?.passwordHash, password);
+    const ok = await this.verifyPassword(user?.passwordHash, password);
+    if (ok) await this.limiter.reset(lockKey);
+    return ok;
   }
 
   // ---------- internals ----------
+
+  /**
+   * Counts the attempt *before* the password is checked (a success resets the counter), so
+   * parallel guesses cannot all pass the check while the counter is still low.
+   */
+  private async countAttempt(
+    key: string,
+    lock: { maxFailures: number; windowSeconds: number },
+  ): Promise<void> {
+    const hit = await this.hitOr503(key, lock.maxFailures, lock.windowSeconds);
+    if (!hit.allowed) {
+      throw new ApiError('ACCOUNT_LOCKED', 'Too many failed attempts, try again later', {
+        retryAfterSeconds: hit.retryAfter,
+      });
+    }
+  }
+
+  /** Counted for unknown addresses too, so the cap says nothing about who has an account. */
+  private async mayMail(kind: MailMessage['kind'], email: string): Promise<boolean> {
+    const key = `rl:mail:${kind}:${sha256(email).slice(0, 32)}`;
+    return (await this.hitOr503(key, MAIL_LIMIT.limit, MAIL_LIMIT.windowSeconds)).allowed;
+  }
+
+  private async hitOr503(key: string, limit: number, windowSeconds: number): Promise<HitResult> {
+    try {
+      return await this.limiter.hit(key, limit, windowSeconds);
+    } catch {
+      throw new ApiError('SERVICE_UNAVAILABLE');
+    }
+  }
+
+  /** The same two round trips as replacing a token, so "no such account" takes as long. */
+  private async sameWorkForUnknown(
+    model: Model<EmailVerification> | Model<PasswordReset>,
+  ): Promise<void> {
+    const userId = new Types.ObjectId();
+    await (model as Model<PasswordReset>).deleteMany({ userId }).exec();
+    await (model as Model<PasswordReset>).updateOne({ userId }, { $set: { userId } }).exec();
+  }
 
   private async verifyPassword(hash: string | undefined, password: string): Promise<boolean> {
     this.dummyHash ??= argon2.hash(randomToken(), ARGON2_OPTIONS);
@@ -351,13 +419,16 @@ export class AuthService {
     return { userId: doc.userId };
   }
 
-  /** Mail failure must not change the response (no enumeration); it is logged instead. */
-  private async sendMail(message: Parameters<MailService['send']>[0]): Promise<void> {
-    try {
-      await this.mail.send(message);
-    } catch (err) {
-      this.logger.error(`Mail (${message.kind}) failed: ${(err as Error).message}`);
-    }
+  /**
+   * Not awaited by callers: a mail provider takes hundreds of ms, and only existing accounts get
+   * mail, so waiting would tell an attacker who has one. Failures are logged, never returned.
+   */
+  private sendMail(message: MailMessage): void {
+    const job = this.mail
+      .send(message)
+      .catch((err: Error) => this.logger.error(`Mail (${message.kind}) failed: ${err.message}`))
+      .finally(() => this.outbox.delete(job));
+    this.outbox.add(job);
   }
 }
 
