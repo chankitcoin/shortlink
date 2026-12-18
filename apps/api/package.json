@@ -34,6 +34,7 @@
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/mongoose": "^11.0.4",
     "@nestjs/platform-express": "^11.2.14",
+    "@sentry/node": "^11.28.0",
     "@shortlink/shared": "^0.1.0",
     "argon2": "^0.45.3",
     "bullmq": "^6.7.15",

@@ -5,9 +5,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { loadConfig } from './config/app-config';
+import { initErrorReporting } from './observability/error-reporting';
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
+  await initErrorReporting();
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
     bodyParser: false,
   });

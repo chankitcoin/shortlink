@@ -77,6 +77,7 @@ tag vX.Y.Z (or manual approval) -> 🔒 PRODUCTION
 
 ## 8) Security checklist before going public
 
+- [ ] If Sentry is switched on: the browser connects to Sentry directly, so Sentry sees the visitor's IP on the connection. The SDK asks it not to store it; also turn on "Prevent Storing of IP Addresses" in the Sentry project, and name Sentry in the privacy page
 - [ ] HTTPS only, HSTS, CSP from Helmet verified on the real domain
 - [ ] Rate limits verified behind the proxy (real IP, not the proxy IP)
 - [ ] Short-link redirects via the Next rewrite: `TRUST_PROXY` matches the hop count and the API logs the client IP from `X-Forwarded-For` (not the Next server IP)

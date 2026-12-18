@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { ApiErrorBody, ErrorCode } from '@shortlink/shared';
+import { reportError } from '../observability/error-reporting';
 import { ApiError } from './api-error';
 
 function codeForStatus(status: number): ErrorCode {
@@ -66,6 +67,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status >= 500 && !(exception instanceof ApiError)) {
       this.logger.error(exception instanceof Error ? exception.message : String(exception));
+      // The route pattern (/links/:id), not the URL the client sent.
+      const req = host.switchToHttp().getRequest<Request>();
+      const path: unknown = req.route?.path;
+      reportError(exception, {
+        route: typeof path === 'string' ? `${req.method} ${path}` : undefined,
+      });
     }
     res.status(status).json(body);
   }

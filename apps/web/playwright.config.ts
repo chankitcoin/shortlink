@@ -55,6 +55,8 @@ export default defineConfig({
       env: {
         NEXT_PUBLIC_API_MOCKING: 'enabled',
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA', // Cloudflare's public test key
+        // Points at the fake API: error reporting is on here, off in the full-stack suite.
+        NEXT_PUBLIC_SENTRY_DSN: `http://publickey@127.0.0.1:${fakeApiPort}/1`,
         NEXT_DIST_DIR: '.next-e2e',
         API_URL: `http://127.0.0.1:${fakeApiPort}`,
       },

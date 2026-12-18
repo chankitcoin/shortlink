@@ -12,6 +12,8 @@ export interface SecurityHeaderOptions {
   apiBase?: string;
   /** Per-request value that inline scripts must carry. */
   nonce?: string;
+  /** NEXT_PUBLIC_SENTRY_DSN. Its host is allowed only when error reporting is switched on. */
+  sentryDsn?: string;
 }
 
 /** Cloudflare Turnstile loads its script and an iframe from here. */
@@ -31,7 +33,9 @@ export function contentSecurityPolicy({
   isProduction,
   apiBase,
   nonce,
+  sentryDsn,
 }: SecurityHeaderOptions): string {
+  const sentry = originOf(sentryDsn);
   const api = originOf(apiBase);
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
@@ -50,6 +54,7 @@ export function contentSecurityPolicy({
       "'self'",
       TURNSTILE_ORIGIN,
       ...(api ? [api] : []),
+      ...(sentry ? [sentry] : []),
       ...(isProduction ? [] : ['ws:', 'wss:']),
     ],
     'frame-src': [TURNSTILE_ORIGIN],
