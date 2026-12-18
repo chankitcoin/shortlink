@@ -78,6 +78,7 @@ test('E2E-03 forgot → reset → new password; the old sessions are signed out'
   const otherDevice = await browser.newContext({
     baseURL: test.info().project.use.baseURL,
     extraHTTPHeaders,
+    ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
   });
   const oldTab = await otherDevice.newPage();
   await signIn(oldTab, user);

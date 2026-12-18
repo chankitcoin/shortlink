@@ -1,0 +1,59 @@
+# Full-stack E2E + axe on Firefox and WebKit. Not a required check: ci.yml stays the merge gate
+# (Chromium). Uses only what it starts inside the runner, no secrets.
+name: Browsers
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 19 * * *' # 02:30 Asia/Bangkok
+  pull_request:
+    paths:
+      - 'apps/web/e2e-full/**'
+      - 'apps/web/playwright.fullstack.config.ts'
+      - '.github/workflows/browsers.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browsers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fullstack:
+    name: fullstack (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      REDIS_URL: redis://localhost:6379
+      NEXT_TELEMETRY_DISABLED: '1'
+      E2E_BROWSERS: ${{ matrix.browser }}
+      E2E_HTTPS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build -w @shortlink/shared
+      # The github reporter puts failures on the PR as annotations.
+      - run: npx playwright test -c playwright.fullstack.config.ts --project=${{ matrix.browser }} --reporter=list,github
+        working-directory: apps/web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullstack-${{ matrix.browser }}
+          path: apps/web/test-results
+          retention-days: 7
