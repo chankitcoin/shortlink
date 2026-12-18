@@ -16,6 +16,7 @@ import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { PENDING_EMAIL_KEY } from '@/lib/auth/pending-email';
 import { passwordLockedTh } from '@/lib/errors';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { emailOnlySchema, verifySchema, type EmailOnlyInput, type VerifyInput } from './schemas';
@@ -170,6 +171,7 @@ function ConfirmForm({
 function ResendForm({ defaultEmail }: { defaultEmail: string }) {
   const [open, setOpen] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const {
@@ -180,6 +182,7 @@ function ResendForm({ defaultEmail }: { defaultEmail: string }) {
     resolver: zodResolver(emailOnlySchema),
     values: { email: defaultEmail },
   });
+  const retryRef = useRetryFocus(error !== null && !isSubmitting);
 
   if (sent) {
     return (
@@ -208,6 +211,9 @@ function ResendForm({ defaultEmail }: { defaultEmail: string }) {
       setSent(true);
     } catch (e) {
       setError(e instanceof ApiError ? e.messageTh : 'ส่งอีเมลไม่สำเร็จ');
+      // A Turnstile token is single use: get a fresh one for the next try.
+      setCaptchaToken(null);
+      setCaptchaKey((k) => k + 1);
     }
   });
 
@@ -216,9 +222,9 @@ function ResendForm({ defaultEmail }: { defaultEmail: string }) {
       <FormField id="resend-email" label="อีเมล" error={errors.email?.message}>
         <Input type="email" autoComplete="email" inputMode="email" {...register('email')} />
       </FormField>
-      <Captcha action="resend-verification" onToken={setCaptchaToken} />
+      <Captcha key={captchaKey} action="resend-verification" onToken={setCaptchaToken} />
       <FormError message={error} />
-      <Button type="submit" block disabled={isSubmitting}>
+      <Button ref={retryRef} type="submit" block disabled={isSubmitting}>
         {isSubmitting ? 'กำลังส่ง…' : 'ส่งลิงก์ยืนยันใหม่'}
       </Button>
     </form>
