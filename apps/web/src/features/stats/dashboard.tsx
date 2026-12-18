@@ -53,7 +53,7 @@ export function Dashboard() {
           <Card>
             <DailyChart series={data.series} />
           </Card>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Card>
               <h2 className="mb-3 text-lg font-semibold">ลิงก์ยอดนิยม</h2>
               <BreakdownBars
