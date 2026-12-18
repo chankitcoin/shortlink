@@ -610,3 +610,7 @@ flowchart LR
 1. **shortUrl `/:code`:** ภูมิเพิ่ม Next rewrite ใน `next.config` จาก `/:code` ไป `/api/v1/r/:code` (rewrite ไม่ใช่ middleware) จำกัด pattern ให้ตรงชุดตัวอักษรของ code และไม่ชนคำสงวน ใช้ทั้ง dev และเป็นทางสำรองของ prod ส่วน Cloudflare Worker ตัดสินตอน deploy → เมื่อ rewrite เข้า main แล้ว E2E-FLOW-01 เปลี่ยนไปเปิด `shortUrl` จริง และเพิ่มเคส: คำสงวน (เช่น `/app`, `/auth`) ไม่ถูก rewrite, code ที่มีตัวอักษรนอกชุดได้ 404
 2. **CI:** e2e-full อยู่เป็น step ใน job `e2e` เดิม ถ้า job รวมเกิน 15 นาทีค่อยแยก job
 3. **E2E-11:** นับเป็นบัค บอสแก้ฝั่ง server ด้วย grace window 10 วินาที → ดู E2E-11, E2E-11b, API-AUTH-GRACE ใน §11.6
+
+## 12) ผลระยะ 4
+
+ผลจริง บัค ข้อที่ยังขาด และสิ่งที่ต้องรอ staging อยู่ใน [TEST-REPORT.md](TEST-REPORT.md)
