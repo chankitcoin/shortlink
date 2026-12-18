@@ -4,12 +4,12 @@ NestJS + Mongoose + Redis backend. Phase 1: data layer. Phase 2: auth (this bran
 
 ## Commands
 
-| Command                                          | What it does                                                                                  |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `npm test -w @shortlink/api`                     | Jest + Supertest on in-memory mongod and redis-server (never reads `MONGODB_URI`/`REDIS_URL`) |
-| `npm run start:dev -w @shortlink/api`            | Run the API (needs `.env`; `npm run dev:stack` prints the URIs)                               |
-| `npm run seed:memory -w @shortlink/api`          | Seed a throwaway in-memory MongoDB and print a summary                                        |
-| `MONGODB_URI=... npm run seed -w @shortlink/api` | Seed the project dev DB (`npm run dev:services` gives the URI)                                |
+| Command                                          | What it does                                                                                             |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `npm test -w @shortlink/api`                     | Jest + Supertest on in-memory mongod and redis-server (never reads `MONGODB_URI`/`REDIS_URL`)            |
+| `npm run start:dev -w @shortlink/api`            | Run the API (needs the variables of `.env` in the shell, see below; `npm run dev:stack` prints the URIs) |
+| `npm run seed:memory -w @shortlink/api`          | Seed a throwaway in-memory MongoDB and print a summary                                                   |
+| `MONGODB_URI=... npm run seed -w @shortlink/api` | Seed the project dev DB (`npm run dev:services` gives the URI)                                           |
 
 Run single test files with `npm test -w @shortlink/api -- <file>`, not plain `npx jest`: the MongoDB driver 7 uses
 dynamic imports, so Jest needs the `--experimental-vm-modules` flag that the script sets.
@@ -36,7 +36,9 @@ about 3,800 clicks over the last 30 days, matching `links.clickCount` and `linkD
 1. `npm run dev:stack` (in-memory MongoDB + Redis on free ports) and copy the two URIs into `.env`.
 2. Fill `JWT_ACCESS_SECRET`, `REFRESH_TOKEN_SECRET`, `IP_HASH_SECRET` with 32+ random characters
    (`openssl rand -hex 32`). Leave `TURNSTILE_SECRET` empty in dev: Cloudflare's always-pass test key is used.
-3. `npm run start:dev -w @shortlink/api` → `http://localhost:4000/api/v1`. Mail is printed to the console.
+3. The API does not read `.env` by itself. Load it into the shell first: `set -a; . ./.env; set +a`
+   (quote values that contain spaces or `<`).
+4. `npm run start:dev -w @shortlink/api` → `http://localhost:4000/api/v1`. Mail is printed to the console.
 
 ## Auth (ARCHITECTURE §4, §9, §10)
 

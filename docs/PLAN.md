@@ -125,7 +125,7 @@
 - โดเมนจริง: short.macdev.online (ยังไม่มี DNS record)
 - แยก Next.js (หน้าเว็บ) / NestJS (หลังบ้าน)
 - เปิดสมัครสาธารณะ → CAPTCHA (Turnstile), ยืนยันอีเมล, rate limit, ตรวจลิงก์อันตราย = Must-have
-- Repo: git@github.com:chankitcoin/shortlink.git (SSH key บนเครื่องอ่านได้, สิทธิ์ push รอเจ็ทยืนยัน)
+- Repo: git@github.com:chankitcoin/shortlink.git (push ผ่าน SSH ได้, เข้า `main` ผ่าน PR เท่านั้น)
 - ไม่มีกรอบเวลา เน้นคุณภาพก่อนความเร็ว
 
 ## 7) ข้อห้าม (ต้องขออนุมัติผู้ใช้ผ่านมะลิก่อน)
@@ -147,4 +147,7 @@
   - ✓ Repo + CI (เจ็ท): commit b045f0d, CI เขียว, dev services ไม่ใช้ Docker (27018/6380); docs sync b46ea81
   - ✓ Branch protection: ผู้ใช้ตั้ง ruleset ของ main เองแล้ว 2026-12-18 (ต้องผ่าน PR + ci/e2e, ห้าม force push/ลบ, ไม่มี bypass)
   - ✓ Schemas + OwnedRepository + seed + openapi (บอส): e84875c, ไผ่รีวิวและ merge แล้ว (+3003c71), test 43/43
-- ระยะ 1 เสร็จ 2026-12-17 → ระยะ 2 พร้อมเริ่ม
+- ระยะ 1 เสร็จ 2026-12-17
+- ระยะ 2 และ 3 (ฟีเจอร์ทั้งหมด, หน้าเว็บ, สถิติ): เสร็จ 2026-12-18
+- ระยะ 4 (ทดสอบและความปลอดภัย): ส่วนที่ทำได้โดยไม่มี staging สรุปใน TEST-REPORT.md ส่วนที่ต้องใช้ staging ยังไม่ได้ทดสอบ
+- ระยะ 5 (ขึ้นระบบจริง): ยังไม่ได้ deploy เตรียมไฟล์และคู่มือไว้ใน DEPLOY.md และ DNS.md รอผู้ใช้อนุมัติบริการ ค่าใช้จ่าย และ DNS
