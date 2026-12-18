@@ -400,7 +400,8 @@ interface RowActions {
   onToggle: (link: Link) => void;
 }
 
-function LinksTable({ items, onQr, onEdit, onDelete }: { items: Link[] } & RowActions) {
+function LinksTable({ items, ...actions }: { items: Link[] } & RowActions) {
+  const { onQr, onEdit, onDelete } = actions;
   return (
     <Card className="hidden overflow-hidden p-0 md:block">
       <table className="w-full table-fixed text-left" data-testid="links-table">
@@ -419,7 +420,7 @@ function LinksTable({ items, onQr, onEdit, onDelete }: { items: Link[] } & RowAc
             <th scope="col" className="w-32 px-4 py-3 font-medium">
               สถานะ
             </th>
-            <th scope="col" className="w-[196px] px-4 py-3 text-right font-medium">
+            <th scope="col" className="w-28 px-4 py-3 text-right font-medium lg:w-[220px]">
               การทำงาน
             </th>
           </tr>
@@ -446,7 +447,12 @@ function LinksTable({ items, onQr, onEdit, onDelete }: { items: Link[] } & RowAc
                 <LinkStatusBadge link={link} />
               </td>
               <td className="px-4 py-2">
-                <div className="flex justify-end gap-1">
+                <div className="flex justify-end lg:hidden">
+                  <LinkMenu link={link} iconOnly {...actions}>
+                    <Ellipsis aria-hidden="true" />
+                  </LinkMenu>
+                </div>
+                <div className="hidden justify-end gap-1 lg:flex">
                   <CopyButton
                     text={link.shortUrl}
                     iconOnly
@@ -506,10 +512,79 @@ function LinksCards({ items, onQr, onEdit, onDelete, onToggle }: { items: Link[]
   );
 }
 
-function LinkCard({ link, onQr, onEdit, onDelete, onToggle }: { link: Link } & RowActions) {
+/** All actions of one link in a ⋯ menu: phone cards, and table rows below 1024px. */
+function LinkMenu({
+  link,
+  onQr,
+  onEdit,
+  onDelete,
+  onToggle,
+  iconOnly = false,
+  children,
+}: { link: Link; iconOnly?: boolean; children: React.ReactNode } & RowActions) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
   const blocked = link.status === 'blocked';
+  return (
+    <>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={trigger}
+            variant={iconOnly ? 'ghost' : 'secondary'}
+            size={iconOnly ? 'icon' : 'sm'}
+            aria-label={`จัดการ ${link.code}`}
+          >
+            {children}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onSelect={() => {
+              void navigator.clipboard.writeText(link.shortUrl).then(() => setCopied(true));
+            }}
+          >
+            <Copy aria-hidden="true" />
+            คัดลอกลิงก์
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onQr(link, trigger.current)}>
+            <QrCode aria-hidden="true" />
+            QR Code
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <NextLink href={`/app/links/${link.id}`}>
+              <BarChart3 aria-hidden="true" />
+              ดูสถิติ
+            </NextLink>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onEdit(link, trigger.current)}>
+            <Pencil aria-hidden="true" />
+            แก้ไข
+          </DropdownMenuItem>
+          {!blocked && (
+            <DropdownMenuItem onSelect={() => onToggle(link)}>
+              <Power aria-hidden="true" />
+              {link.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="text-destructive"
+            onSelect={() => onDelete(link, trigger.current)}
+          >
+            <Trash2 aria-hidden="true" />
+            ลบ
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied && 'คัดลอกลิงก์แล้ว'}
+      </span>
+    </>
+  );
+}
+
+function LinkCard({ link, onQr, onEdit, onDelete, onToggle }: { link: Link } & RowActions) {
   return (
     <Card className="space-y-2 p-4" data-testid="link-card">
       <div className="flex items-start justify-between gap-2">
@@ -524,52 +599,10 @@ function LinkCard({ link, onQr, onEdit, onDelete, onToggle }: { link: Link } & R
             <LinkStatusBadge link={link} />
           </div>
         </div>
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button ref={trigger} variant="secondary" size="sm" aria-label={`จัดการ ${link.code}`}>
-              <Ellipsis aria-hidden="true" />
-              จัดการ
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onSelect={() => {
-                void navigator.clipboard.writeText(link.shortUrl).then(() => setCopied(true));
-              }}
-            >
-              <Copy aria-hidden="true" />
-              คัดลอกลิงก์
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onQr(link, trigger.current)}>
-              <QrCode aria-hidden="true" />
-              QR Code
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <NextLink href={`/app/links/${link.id}`}>
-                <BarChart3 aria-hidden="true" />
-                ดูสถิติ
-              </NextLink>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onEdit(link, trigger.current)}>
-              <Pencil aria-hidden="true" />
-              แก้ไข
-            </DropdownMenuItem>
-            {!blocked && (
-              <DropdownMenuItem onSelect={() => onToggle(link)}>
-                <Power aria-hidden="true" />
-                {link.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-destructive"
-              onSelect={() => onDelete(link, trigger.current)}
-            >
-              <Trash2 aria-hidden="true" />
-              ลบ
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <LinkMenu link={link} onQr={onQr} onEdit={onEdit} onDelete={onDelete} onToggle={onToggle}>
+          <Ellipsis aria-hidden="true" />
+          จัดการ
+        </LinkMenu>
       </div>
       {link.title && <p className="truncate font-medium">{link.title}</p>}
       <p className="truncate text-sm text-muted-foreground" title={link.originalUrl}>
@@ -581,9 +614,6 @@ function LinkCard({ link, onQr, onEdit, onDelete, onToggle }: { link: Link } & R
           สร้าง {formatDate(bangkokDate(new Date(link.createdAt)))}
         </span>
       </p>
-      <span role="status" aria-live="polite" className="sr-only">
-        {copied && 'คัดลอกลิงก์แล้ว'}
-      </span>
     </Card>
   );
 }

@@ -24,6 +24,13 @@ export function SiteHeader({ variant }: { variant: 'public' | 'app' }) {
 
   return (
     <header className="sticky top-0 z-40 border-b bg-card">
+      {/* First Tab stop: hidden until focused, then shown over the logo. */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:border focus:bg-card focus:px-4 focus:font-medium"
+      >
+        ข้ามไปที่เนื้อหา
+      </a>
       <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2 sm:px-5">
         <Logo href={variant === 'app' ? '/app' : '/'} />
         {variant === 'app' && (
