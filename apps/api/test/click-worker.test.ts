@@ -100,6 +100,52 @@ describe('ClickWorker batching', () => {
     spy.mockRestore();
   });
 
+  it('clickCount fails after the clicks are stored → retried alone, no duplicate clicks', async () => {
+    const l = await db.m.Link.create({ userId, code: 'wk-i', originalUrl: 'https://i.example' });
+    const spy = jest.spyOn(db.m.Link, 'bulkWrite').mockRejectedValueOnce(new Error('boom'));
+    const w = worker(3);
+    const run = () => Promise.allSettled([1, 2, 3].map(() => w.process(job(String(l._id)))));
+    const first = await run();
+    // What BullMQ does: rejected jobs run again.
+    if (first.some((r) => r.status === 'rejected')) await run();
+    spy.mockRestore();
+    expect(await systemScope(db.m.Click.countDocuments({}))).toBe(3);
+    const after = await systemScope(db.m.Link.findOne({ code: 'wk-i' })).lean();
+    expect(after?.clickCount).toBe(3);
+  });
+
+  it('clickCount keeps failing → the jobs still finish, clicks are stored once', async () => {
+    const l = await db.m.Link.create({ userId, code: 'wk-j', originalUrl: 'https://j.example' });
+    const spy = jest.spyOn(db.m.Link, 'bulkWrite').mockRejectedValue(new Error('boom'));
+    await worker(1).process(job(String(l._id)));
+    spy.mockRestore();
+    expect(await systemScope(db.m.Click.countDocuments({}))).toBe(1);
+  });
+
+  it('one invalid job does not fail the others of its batch', async () => {
+    const l = await db.m.Link.create({ userId, code: 'wk-v', originalUrl: 'https://v.example' });
+    const w = worker(3);
+    const bad = { country: 'TOO-LONG' };
+    const res = await Promise.allSettled(
+      [{}, bad, {}].map((extra) => w.process(job(String(l._id), extra))),
+    );
+    expect(res.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+    expect((res[1] as PromiseRejectedResult).reason).toBeInstanceOf(UnrecoverableError);
+    expect(await systemScope(db.m.Click.countDocuments({}))).toBe(2);
+  });
+
+  it('a partly refused insert rejects only the refused clicks', async () => {
+    const l = await db.m.Link.create({ userId, code: 'wk-p', originalUrl: 'https://p.example' });
+    const err = Object.assign(new Error('bulk'), { writeErrors: [{ index: 1 }] });
+    const spy = jest.spyOn(db.m.Click, 'insertMany').mockRejectedValueOnce(err);
+    const w = worker(3);
+    const res = await Promise.allSettled([1, 2, 3].map(() => w.process(job(String(l._id)))));
+    spy.mockRestore();
+    expect(res.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+    const after = await systemScope(db.m.Link.findOne({ code: 'wk-p' })).lean();
+    expect(after?.clickCount).toBe(2);
+  });
+
   it('flush() on shutdown writes what is buffered', async () => {
     const l = await db.m.Link.create({ userId, code: 'wk-s', originalUrl: 'https://s.example' });
     const w = worker(100, 60_000);

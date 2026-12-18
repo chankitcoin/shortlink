@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import Redis from 'ioredis';
+import { envInt } from '../config/env-number';
 import { REDIS } from '../redis/redis.tokens';
 import { REDIRECT_REDIS_TIMEOUT_MS, withTimeout } from './timeout';
 
@@ -36,7 +37,7 @@ return {0, tonumber(oldest[2]) + window - now}
 `;
 
 /**
- * Keyed by the IP *hash*, so no raw IP sits in Redis.
+ * Keyed by the hash of the client's network (IPv6: its /64), so no raw IP sits in Redis.
  * Fail-open (ARCHITECTURE §9.8): when Redis is down or slow every redirect is allowed.
  * Auth / link creation use the fail-closed RateLimiterService instead.
  * REDIRECT_RATE_LIMIT=0 turns it off (load tests from one IP, test plan §5 L1).
@@ -45,9 +46,14 @@ return {0, tonumber(oldest[2]) + window - now}
 export class RedirectRateLimiter {
   private readonly log = new Logger(RedirectRateLimiter.name);
   private lastWarn = 0;
-  readonly limit = Number(process.env.REDIRECT_RATE_LIMIT ?? REDIRECT_RATE_LIMIT_DEFAULT);
+  readonly limit = envInt('REDIRECT_RATE_LIMIT', REDIRECT_RATE_LIMIT_DEFAULT, {
+    min: 0,
+    max: 1_000_000,
+  });
 
-  constructor(@Inject(REDIS) private readonly redis: Redis) {}
+  constructor(@Inject(REDIS) private readonly redis: Redis) {
+    if (this.limit === 0) this.log.warn('REDIRECT_RATE_LIMIT=0: the redirect rate limit is OFF');
+  }
 
   static key(clientKey: string): string {
     return `rl:redirect:${clientKey}`;

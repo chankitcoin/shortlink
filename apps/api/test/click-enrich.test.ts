@@ -104,17 +104,18 @@ describe('parseUserAgent', () => {
 
 describe('warning token', () => {
   const secret = 'k'.repeat(40);
-  it('accepts its own fresh token only for the same code', () => {
-    const t = signWarningToken('abc1234', secret);
-    expect(verifyWarningToken(t, 'abc1234', secret)).toBe(true);
-    expect(verifyWarningToken(t, 'abc1235', secret)).toBe(false);
-    expect(verifyWarningToken(t, 'abc1234', 'x'.repeat(40))).toBe(false);
+  it('accepts its own fresh token only for the same code and visitor', () => {
+    const t = signWarningToken('abc1234', 'v1', secret);
+    expect(verifyWarningToken(t, 'abc1234', 'v1', secret)).toBe(true);
+    expect(verifyWarningToken(t, 'abc1235', 'v1', secret)).toBe(false);
+    expect(verifyWarningToken(t, 'abc1234', 'v2', secret)).toBe(false);
+    expect(verifyWarningToken(t, 'abc1234', 'v1', 'x'.repeat(40))).toBe(false);
   });
   it('expires after 10 minutes and rejects garbage', () => {
-    const t = signWarningToken('abc1234', secret, Date.now() - 10 * 60_000 - 1);
-    expect(verifyWarningToken(t, 'abc1234', secret)).toBe(false);
+    const t = signWarningToken('abc1234', 'v1', secret, Date.now() - 10 * 60_000 - 1);
+    expect(verifyWarningToken(t, 'abc1234', 'v1', secret)).toBe(false);
     for (const bad of ['', '1', '1.2', `${Date.now() + 1000}.${'A'.repeat(43)}`]) {
-      expect(verifyWarningToken(bad, 'abc1234', secret)).toBe(false);
+      expect(verifyWarningToken(bad, 'abc1234', 'v1', secret)).toBe(false);
     }
   });
 });

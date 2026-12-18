@@ -1,4 +1,8 @@
 import { normalizeDomain } from '../common/domain';
+import { ConfigError } from './config-error';
+import { envInt } from './env-number';
+
+export { ConfigError };
 
 /**
  * Typed configuration read once from the environment (ARCHITECTURE §7).
@@ -32,8 +36,6 @@ export interface AppConfig {
   trustProxy: boolean | number | string;
 }
 
-export class ConfigError extends Error {}
-
 const MIN_SECRET_LENGTH = 32;
 
 function secret(env: NodeJS.ProcessEnv, name: string): string {
@@ -47,16 +49,40 @@ function secret(env: NodeJS.ProcessEnv, name: string): string {
 function url(env: NodeJS.ProcessEnv, name: string, fallback: string, prod: boolean): string {
   const v = env[name] || (prod ? '' : fallback);
   if (!v) throw new ConfigError(`${name} must be set in production`);
+  let parsed: URL;
   try {
-    return new URL(v).origin;
+    parsed = new URL(v);
   } catch {
     throw new ConfigError(`${name} is not a valid URL`);
   }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new ConfigError(`${name} must be an http(s) URL`);
+  }
+  return parsed.origin;
 }
 
-function trustProxy(raw: string | undefined): AppConfig['trustProxy'] {
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** APP_URL carries login cookies and password-reset links, so plain http is for this machine only. */
+function requireHttps(name: string, origin: string): void {
+  const u = new URL(origin);
+  if (u.protocol !== 'https:' && !LOOPBACK_HOSTS.has(u.hostname)) {
+    throw new ConfigError(`${name} must use https in production`);
+  }
+}
+
+function trustProxy(raw: string | undefined, prod: boolean): AppConfig['trustProxy'] {
   if (!raw || raw === 'false') return false;
-  if (raw === 'true') return true;
+  if (raw === 'true') {
+    // Express then believes the left-most X-Forwarded-For, which any client can write: a new
+    // "IP" per request gets around every per-IP rate limit.
+    if (prod) {
+      throw new ConfigError(
+        'TRUST_PROXY=true trusts any X-Forwarded-For; set the number of our own proxies instead',
+      );
+    }
+    return true;
+  }
   if (/^\d+$/.test(raw)) return Number(raw);
   return raw; // e.g. "loopback" or a CIDR list
 }
@@ -108,21 +134,31 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const appUrl = url(env, 'APP_URL', 'http://localhost:3000', isProduction);
   const apiUrl = url(env, 'API_URL', 'http://localhost:4000', isProduction);
+  if (isProduction) requireHttps('APP_URL', appUrl);
+
+  const jwtAccessSecret = secret(env, 'JWT_ACCESS_SECRET');
+  const refreshTokenSecret = secret(env, 'REFRESH_TOKEN_SECRET');
+  const ipHashSecret = secret(env, 'IP_HASH_SECRET');
+  if (isProduction && new Set([jwtAccessSecret, refreshTokenSecret, ipHashSecret]).size < 3) {
+    throw new ConfigError(
+      'JWT_ACCESS_SECRET, REFRESH_TOKEN_SECRET and IP_HASH_SECRET must all be different',
+    );
+  }
 
   return {
     nodeEnv,
     isProduction,
-    port: Number(env.PORT || 4000),
+    port: envInt('PORT', 4000, { min: 0, max: 65_535 }, env),
     appUrl,
     apiUrl,
     shortHost: new URL(appUrl).hostname,
-    jwtAccessSecret: secret(env, 'JWT_ACCESS_SECRET'),
-    refreshTokenSecret: secret(env, 'REFRESH_TOKEN_SECRET'),
-    ipHashSecret: secret(env, 'IP_HASH_SECRET'),
+    jwtAccessSecret,
+    refreshTokenSecret,
+    ipHashSecret,
     turnstileSecret,
     mailProvider,
     safeBrowsingApiKey,
     urlBlocklist: parseBlocklist(env.URL_BLOCKLIST),
-    trustProxy: trustProxy(env.TRUST_PROXY),
+    trustProxy: trustProxy(env.TRUST_PROXY, isProduction),
   };
 }

@@ -2,11 +2,13 @@ import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import request from 'supertest';
 import { Types } from 'mongoose';
+import { LinksRepository } from '../src/database/repositories/links.repository';
 import { startTestDb, TestDb } from './helpers';
 import { bootRedirectApp, startTestRedis, TEST_IP_SECRET, waitFor } from './redirect-helpers';
 import { systemScope } from '../src/database/owner-scope.plugin';
 import { IpHasher } from '../src/rate-limit/ip-hasher.service';
-import { LinkCacheService } from '../src/redis/link-cache.service';
+import { INVALIDATE_RETRY_MS, LinkCacheService } from '../src/redis/link-cache.service';
+import { REDIS } from '../src/redis/redis.tokens';
 import { ClickWorker } from '../src/clicks/click.worker';
 import { signWarningToken } from '../src/redirect/warning-token';
 import { RedirectRateLimiter } from '../src/redirect/redirect-rate-limit';
@@ -100,22 +102,34 @@ describe('GET /api/v1/r/:code: link states (ARCHITECTURE §9.4)', () => {
 
   it('status=flagged → 200 warning; destination is plain text; signed continue link → 302', async () => {
     await link('warn-1', { status: 'flagged' });
-    const res = await get('/api/v1/r/warn-1').expect(200);
+    const ip = nextIp();
+    const res = await get('/api/v1/r/warn-1', ip).expect(200);
     expect(res.text).toContain('ลิงก์นี้อาจไม่ปลอดภัย');
     expect(res.text).toContain('dest.example');
     expect(res.text).not.toContain('href="https://dest.example');
     const go = /href="\?go=([^"]+)"/.exec(res.text)?.[1];
     expect(go).toBeTruthy();
-    const cont = await get(`/api/v1/r/warn-1?go=${go}`).expect(302);
+    const cont = await get(`/api/v1/r/warn-1?go=${go}`, ip).expect(302);
     expect(cont.headers.location).toBe('https://dest.example/warn-1?utm=1');
+  });
+
+  it('flagged: a continue link shared with someone else shows them the warning', async () => {
+    await link('warn-s', { status: 'flagged' });
+    const page = await get('/api/v1/r/warn-s', '192.0.2.10').expect(200);
+    const go = /href="\?go=([^"]+)"/.exec(page.text)![1];
+    const res = await get(`/api/v1/r/warn-s?go=${go}`, '192.0.2.11').expect(200);
+    expect(res.text).toContain('ลิงก์นี้อาจไม่ปลอดภัย');
+    await get(`/api/v1/r/warn-s?go=${go}`, '192.0.2.10').expect(302);
   });
 
   it('flagged: forged, expired or other-code tokens show the warning again', async () => {
     await link('warn-2', { status: 'flagged' });
-    const other = signWarningToken('warn-3', TEST_IP_SECRET);
-    const expired = signWarningToken('warn-2', TEST_IP_SECRET, Date.now() - 11 * 60_000);
+    const ip = '192.0.2.12';
+    const visitor = app.get(IpHasher).hashNetwork(ip);
+    const other = signWarningToken('warn-3', visitor, TEST_IP_SECRET);
+    const expired = signWarningToken('warn-2', visitor, TEST_IP_SECRET, Date.now() - 11 * 60_000);
     for (const go of ['1', 'x.y', other, expired]) {
-      await get(`/api/v1/r/warn-2?go=${encodeURIComponent(go)}`).expect(200);
+      await get(`/api/v1/r/warn-2?go=${encodeURIComponent(go)}`, ip).expect(200);
     }
   });
 
@@ -203,6 +217,51 @@ describe('Redis cache (link:{code})', () => {
     );
     await systemScope(db.m.Link.deleteMany({}));
     await get('/api/v1/r/state-1').expect(410);
+  });
+
+  it('a link blocked while a redirect is reading it is not cached with its old state', async () => {
+    await link('race-1');
+    const repo = app.get(LinksRepository);
+    const real = repo.findForRedirect.bind(repo);
+    const spy = jest.spyOn(repo, 'findForRedirect').mockImplementationOnce(async (code) => {
+      const old = await real(code);
+      // Between this read and the cache write, moderation blocks the link.
+      await systemScope(db.m.Link.updateOne({ code }, { $set: { status: 'blocked' } }));
+      await app.get(LinkCacheService).invalidate([code]);
+      return old;
+    });
+    await get('/api/v1/r/race-1').expect(302); // this one had already read the old state
+    spy.mockRestore();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await redis.get('link:race-1')).toBeNull();
+    await get('/api/v1/r/race-1').expect(410);
+  });
+
+  it('an invalidation that Redis refused is repeated until it works', async () => {
+    await link('retry-1');
+    await get('/api/v1/r/retry-1').expect(302);
+    await waitFor(
+      () => redis.get('link:retry-1'),
+      (v) => v !== null,
+    );
+    await systemScope(db.m.Link.updateOne({ code: 'retry-1' }, { $set: { isActive: false } }));
+    const down = () => {
+      throw new Error("Stream isn't writeable");
+    };
+    const client = app.get<Redis>(REDIS);
+    const spies = [
+      jest.spyOn(client, 'del').mockImplementation(down as never),
+      jest.spyOn(client, 'multi').mockImplementation(down as never),
+    ];
+    expect(await app.get(LinkCacheService).invalidate(['retry-1'])).toBe(false);
+    spies.forEach((s) => s.mockRestore());
+    const gone = await waitFor(
+      () => redis.get('link:retry-1'),
+      (v) => v === null,
+      INVALIDATE_RETRY_MS + 3000,
+    );
+    expect(gone).toBeNull();
+    await get('/api/v1/r/retry-1').expect(410);
   });
 
   it('a corrupt cache value falls back to MongoDB', async () => {
@@ -296,9 +355,10 @@ describe('click recording (BullMQ → worker)', () => {
 
   it('flagged link: the warning page is not a click, continuing is', async () => {
     await link('warn-c', { status: 'flagged' });
-    const page = await get('/api/v1/r/warn-c').expect(200);
+    const ip = nextIp();
+    const page = await get('/api/v1/r/warn-c', ip).expect(200);
     const go = /href="\?go=([^"]+)"/.exec(page.text)![1];
-    await get(`/api/v1/r/warn-c?go=${go}`).expect(302);
+    await get(`/api/v1/r/warn-c?go=${go}`, ip).expect(302);
     expect(
       await waitFor(
         () => clickCount('warn-c'),
@@ -331,6 +391,18 @@ describe('rate limit: 300/min/IP', () => {
     // Counter keys hold the IP hash, never the IP.
     const keys = await redis.keys('rl:redirect:*');
     expect(keys.join()).not.toContain(ip);
+  });
+
+  it('IPv6: all addresses of one /64 share the limit, another /64 does not', async () => {
+    await link('rl-6');
+    const tail = (i: number) => `2001:db8:1:2::${(i + 1).toString(16)}`;
+    for (let i = 0; i < 300; i += 50) {
+      await Promise.all(
+        Array.from({ length: 50 }, (_, j) => get('/api/v1/r/rl-6', tail(i + j)).expect(302)),
+      );
+    }
+    await get('/api/v1/r/rl-6', '2001:db8:1:2:ffff::1').expect(429);
+    await get('/api/v1/r/rl-6', '2001:db8:1:3::1').expect(302);
   });
 
   it('is a sliding 60 s window: blocked until the oldest hit is a minute old', async () => {

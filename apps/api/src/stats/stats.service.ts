@@ -11,6 +11,7 @@ import {
   StatsSeriesPoint,
 } from '@shortlink/shared';
 import { ApiError } from '../common/api-error';
+import { envInt } from '../config/env-number';
 import { STATS_RAW_DAYS, STATS_TIMEZONE } from '../database/constants';
 import { trusted } from '../database/mongoose.config';
 import { OwnerId } from '../database/owned.repository';
@@ -122,7 +123,7 @@ export interface DayRange {
 @Injectable()
 export class StatsService {
   private readonly log = new Logger(StatsService.name);
-  readonly cacheTtlSeconds = Number(process.env.STATS_CACHE_TTL_SECONDS ?? 60);
+  readonly cacheTtlSeconds = envInt('STATS_CACHE_TTL_SECONDS', 60, { min: 0, max: 3600 });
   /** For tests: the clock that decides "today" and the raw/rollup split. */
   now: () => number = () => Date.now();
 

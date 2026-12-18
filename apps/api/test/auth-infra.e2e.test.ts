@@ -42,6 +42,33 @@ describe('config guards (SEC-CAP-03)', () => {
     expect(loadConfig({ ...prod, TURNSTILE_SECRET: 'real-secret' }).isProduction).toBe(true);
   });
 
+  it('production refuses http URLs, reused secrets and TRUST_PROXY=true', () => {
+    const prod = {
+      ...secrets,
+      NODE_ENV: 'production',
+      APP_URL: 'https://short.example',
+      API_URL: 'http://api.internal:4000',
+      MAIL_PROVIDER: 'console',
+      SAFE_BROWSING_API_KEY: 'test-key-not-real',
+      TURNSTILE_SECRET: 'real-secret',
+    };
+    expect(loadConfig(prod).apiUrl).toBe('http://api.internal:4000');
+    expect(() => loadConfig({ ...prod, APP_URL: 'http://short.example' })).toThrow(/https/);
+    expect(loadConfig({ ...prod, APP_URL: 'http://localhost:3000' }).isProduction).toBe(true);
+    expect(() => loadConfig({ ...prod, APP_URL: 'javascript:alert(1)' })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...prod, REFRESH_TOKEN_SECRET: secrets.JWT_ACCESS_SECRET })).toThrow(
+      /different/,
+    );
+    expect(() => loadConfig({ ...prod, TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
+    expect(loadConfig({ ...prod, TRUST_PROXY: '2' }).trustProxy).toBe(2);
+  });
+
+  it('a wrong PORT stops the boot instead of becoming NaN', () => {
+    expect(loadConfig({ ...secrets, PORT: '' }).port).toBe(4000);
+    expect(() => loadConfig({ ...secrets, PORT: '40o0' })).toThrow(/PORT/);
+    expect(() => loadConfig({ ...secrets, PORT: '70000' })).toThrow(/PORT/);
+  });
+
   it('URL_BLOCKLIST is normalised (case, dots, IDN) and junk fails the boot', () => {
     expect(
       loadConfig({ ...secrets, URL_BLOCKLIST: ' Bad.Example , .evil.example., bücher.test' })
