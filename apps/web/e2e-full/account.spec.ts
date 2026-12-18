@@ -9,7 +9,7 @@ import {
   verifiedUser,
 } from './helpers';
 
-/** E2E-02, E2E-03, E2E-07, E2E-08 (test plan §4.3) on the real web + real API. */
+/** E2E-02, E2E-03, E2E-07, E2E-08, E2E-09 (test plan §4.3) on the real web + real API. */
 
 const DEST = 'http://dest.e2e.test/landing';
 
@@ -175,4 +175,52 @@ test('E2E-08 after logout, Back does not show the old data', async ({ page, requ
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByTestId('link-row')).toHaveCount(0);
   await expect(page.getByText(alias.toLowerCase())).toHaveCount(0);
+});
+
+test('E2E-09 delete the account: signed out, login fails, old links are 404', async ({
+  page,
+  request,
+}) => {
+  const user = await verifiedUser(request, 'delete');
+  await signIn(page, user);
+  const alias = newAlias('delete');
+  const dialog = await createLinkInUi(page, { url: DEST, alias });
+  await expect(dialog).toBeHidden();
+  const visit = () => request.get(`/${alias.toLowerCase()}`, { maxRedirects: 0 });
+  // Also puts the link in the redirect cache, which deletion must clear.
+  expect((await visit()).status()).toBe(302);
+
+  const confirmDelete = async (password: string) => {
+    await page.getByLabel('ยืนยันด้วยรหัสผ่าน').fill(password);
+    await page.getByRole('button', { name: 'ลบบัญชีของฉัน' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'ลบบัญชีถาวร?' });
+    await confirm.getByLabel('พิมพ์คำว่า "ลบ" เพื่อยืนยัน').fill('ลบ');
+    await confirm.getByRole('button', { name: 'ลบบัญชีถาวร' }).click();
+  };
+
+  await test.step('a wrong password deletes nothing', async () => {
+    await page.goto('/app/settings');
+    await confirmDelete('not-the-password');
+    await expect(page.getByLabel('ยืนยันด้วยรหัสผ่าน')).toHaveAccessibleDescription(
+      'รหัสผ่านไม่ถูกต้อง บัญชียังไม่ถูกลบ',
+    );
+    expect((await visit()).status()).toBe(302);
+  });
+
+  await test.step('the right password deletes the account and signs out', async () => {
+    await confirmDelete(user.password);
+    await expect(page.getByTestId('account-deleted')).toContainText('ลบบัญชีแล้ว');
+    await page.goto('/app');
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  await test.step('the old link is 404, also from the cache', async () => {
+    expect((await visit()).status()).toBe(404);
+  });
+
+  await test.step('login fails like an unknown account', async () => {
+    await login(page, user);
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
+    await expect(page).toHaveURL(/\/login/);
+  });
 });
