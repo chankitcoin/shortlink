@@ -7,25 +7,27 @@ import { Captcha } from '@/components/captcha';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/auth-provider';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 
 /** Shown to signed-in users whose email is not verified yet (ARCHITECTURE §9.2). */
 export function VerifyBanner() {
   const { user } = useAuth();
   const [step, setStep] = useState<'idle' | 'captcha' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const retryRef = useRetryFocus(error !== null);
 
   if (!user || user.emailVerified) return null;
 
   const send = async (captchaToken: string | null) => {
     if (!captchaToken) return;
     setStep('sending');
-    setError(null);
     try {
       await authApi.resendVerification({ email: user.email, captchaToken });
       setStep('sent');
     } catch (e) {
       setError(e instanceof ApiError ? e.messageTh : 'ส่งอีเมลไม่สำเร็จ');
-      setStep('captcha');
+      // Not back to 'captcha': it usually solves itself, so a failing API would get request after request.
+      setStep('idle');
     }
   };
 
@@ -43,12 +45,17 @@ export function VerifyBanner() {
         </p>
         {step === 'idle' && (
           <Button
+            ref={retryRef}
             variant="secondary"
             size="sm"
             className="w-full sm:w-auto"
-            onClick={() => setStep('captcha')}
+            aria-describedby={error ? 'verify-banner-error' : undefined}
+            onClick={() => {
+              setError(null);
+              setStep('captcha');
+            }}
           >
-            ส่งอีเมลยืนยันอีกครั้ง
+            {error ? 'ลองส่งอีกครั้ง' : 'ส่งอีเมลยืนยันอีกครั้ง'}
           </Button>
         )}
         {step === 'sending' && <p className="text-sm text-muted-foreground">กำลังส่ง…</p>}
@@ -60,12 +67,12 @@ export function VerifyBanner() {
         {step === 'captcha' && (
           <div className="w-full">
             <Captcha action="resend-verification" onToken={send} />
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
           </div>
+        )}
+        {error && (
+          <p id="verify-banner-error" role="alert" className="w-full text-sm text-destructive">
+            {error}
+          </p>
         )}
       </div>
     </section>
