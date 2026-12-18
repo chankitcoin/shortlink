@@ -23,7 +23,7 @@ export function Alert({
   variant,
   children,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & VariantProps<typeof alertVariants>) {
+}: React.ComponentPropsWithRef<'div'> & VariantProps<typeof alertVariants>) {
   const Icon = icons[variant ?? 'info'];
   return (
     <div

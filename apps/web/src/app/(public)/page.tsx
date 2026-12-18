@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { BarChart3, QrCode, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { AccountDeletedNotice } from '@/features/settings/account-deleted-notice';
 
 const features = [
   { Icon: BarChart3, title: 'ดูสถิติคลิก', text: 'รายวัน แยกตามประเทศ อุปกรณ์ และแหล่งที่มา' },
@@ -12,6 +13,7 @@ const features = [
 export default function LandingPage() {
   return (
     <div className="space-y-10">
+      <AccountDeletedNotice />
       <section className="space-y-4 text-center">
         <h1 className="text-3xl leading-snug font-semibold sm:text-4xl">
           ย่อลิงก์ให้สั้น <span className="text-accent-text">ติดตามได้ทุกคลิก</span>

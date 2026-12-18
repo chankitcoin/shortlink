@@ -85,6 +85,20 @@ test.describe('screenshots @screenshots', () => {
         await page.goto('/app/settings');
         await expect(page.getByRole('heading', { level: 1, name: 'ตั้งค่า' })).toBeVisible();
         await shot('11-settings');
+        await page.getByLabel('ยืนยันด้วยรหัสผ่าน').fill('wrong-password');
+        await page.getByRole('button', { name: 'ลบบัญชีของฉัน' }).click();
+        const confirm = page.getByRole('alertdialog');
+        await confirm.getByRole('textbox').fill('ลบ');
+        await page.screenshot({ path: `${dir}/${theme}-${device}-12-delete-dialog.png` });
+        await confirm.getByRole('button', { name: 'ลบบัญชีถาวร' }).click();
+        await expect(page.getByText('รหัสผ่านไม่ถูกต้อง บัญชียังไม่ถูกลบ')).toBeVisible();
+        await shot('13-delete-wrong-password');
+        await page.getByLabel('ยืนยันด้วยรหัสผ่าน').fill(DEMO.password);
+        await page.getByRole('button', { name: 'ลบบัญชีของฉัน' }).click();
+        await confirm.getByRole('textbox').fill('ลบ');
+        await confirm.getByRole('button', { name: 'ลบบัญชีถาวร' }).click();
+        await expect(page.getByTestId('account-deleted')).toBeVisible();
+        await shot('14-account-deleted');
         await context.close();
       });
     }

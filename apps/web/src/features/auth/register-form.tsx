@@ -13,8 +13,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
+import { PENDING_EMAIL_KEY } from '@/lib/auth/pending-email';
 import { AuthCard } from './auth-card';
-import { FormError, PENDING_EMAIL_KEY } from './form-error';
+import { FormError } from './form-error';
 import { registerSchema, type RegisterInput } from './schemas';
 
 export function RegisterForm() {

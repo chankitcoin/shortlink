@@ -46,5 +46,11 @@ export const authApi = {
   resetPassword: (input: { token: string; newPassword: string }) =>
     apiRequest<void>('/auth/reset-password', { ...pub, method: 'POST', body: input }),
 
+  /** Permanent. A wrong password is 403 INVALID_CREDENTIALS, so it never looks like an expired session. */
+  async deleteAccount(password: string) {
+    await apiRequest<void>('/me/delete', { method: 'POST', body: { password } });
+    setAccessToken(null);
+  },
+
   me: () => apiRequest<{ user: User }>('/me').then((r) => r.user),
 };

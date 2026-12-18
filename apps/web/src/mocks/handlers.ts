@@ -129,5 +129,21 @@ export const handlers = [
     if (!user) return fail(401, 'UNAUTHORIZED');
     return HttpResponse.json({ user: publicUser(user) });
   }),
+
+  http.post(api('/me/delete'), async ({ request }) => {
+    await delay(150);
+    const userId = bearerUserId(request);
+    const db = readDb();
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return fail(401, 'UNAUTHORIZED');
+    const password = str(((await request.json()) as Body).password);
+    if (!password || password.length > 128) return fail(400, 'VALIDATION_ERROR');
+    if (password !== user.password) return fail(403, 'INVALID_CREDENTIALS');
+    db.users = db.users.filter((u) => u.id !== userId);
+    db.links = db.links.filter((l) => l.userId !== userId);
+    db.session = null;
+    writeDb(db);
+    return new HttpResponse(null, { status: 204 });
+  }),
   ...linkHandlers,
 ];
