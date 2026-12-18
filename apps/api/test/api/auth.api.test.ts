@@ -153,7 +153,9 @@ describeApi('Auth API', () => {
       const token = ctx.mail.lastToken(a, /^verify-email/);
       expect(Buffer.from(token, 'base64url').length).toBeGreaterThanOrEqual(16);
       expect(ctx.mail.lastToken(b, /^verify-email/)).not.toBe(token);
-      expect((await ctx.http.post(api('/auth/verify-email')).send({ token })).status).toBe(204);
+      expect(
+        (await ctx.http.post(api('/auth/verify-email')).send({ token, password: PASSWORD })).status,
+      ).toBe(204);
       const verified = async (email: string) =>
         (await ctx.db.collection('users').findOne({ email }))?.emailVerified;
       expect(await verified(a)).toBe(true);
