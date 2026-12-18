@@ -69,7 +69,7 @@ Stats ทุกตัวแบ่งวันตาม Asia/Bangkok; ช่ว�
 - ทุก query ข้อมูลของ user ผ่าน `OwnedRepository` ที่ใส่ `userId` จาก JWT เสมอ ห้าม `findById` ตรง ๆ
 - ValidationPipe `whitelist + forbidNonWhitelisted + transform`; Mongoose `sanitizeFilter: true`, `strictQuery: true`
 - ตรวจ URL: http/https เท่านั้น, ยาว ≤ 2048, resolve DNS แล้วห้าม IP private/loopback/link-local, ห้ามโดเมน short.macdev.online, blocklist, Google Safe Browsing (ถ้าเรียกไม่ได้ → status=flagged ไว้ก่อน แล้ว job ตรวจซ้ำ)
-- Rate limit (Redis): สร้างลิงก์ 30/ชม./user, 100/วัน/user; auth 10/นาที/IP; redirect 300/นาที/IP
+- Rate limit (Redis): สร้างลิงก์ 30/ชม./user, 100/วัน/user; auth 10/นาที/IP; redirect 300/นาที/IP (IPv6 นับเป็นวง /64); อีเมลแต่ละชนิด 5 ฉบับ/ชม./ที่อยู่ (เกินแล้วตอบเหมือนเดิมแต่ไม่ส่ง); รหัสผ่านผิดที่ `/me/delete` 5 ครั้ง/15 นาที/บัญชี → 423
 - Helmet + CSP, CORS เฉพาะโดเมนหน้าเว็บ, IP เก็บเป็น HMAC-SHA256 ด้วย secret
 - Secrets อยู่ใน env เท่านั้น (`.env.example` มีแต่ชื่อตัวแปร), ห้าม commit
 

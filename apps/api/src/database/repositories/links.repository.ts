@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, SortOrder, Types } from 'mongoose';
+import { Model, SortOrder, Types, trusted } from 'mongoose';
 import { normalizeCode } from '@shortlink/shared';
 import { OwnedRepository, OwnerId } from '../owned.repository';
 import { searchFilter } from '../search';
@@ -53,6 +53,31 @@ export class LinksRepository extends OwnedRepository<Link> {
       this.count(userId, filter),
     ]);
     return { items, total, page: opts.page };
+  }
+
+  /**
+   * Owner's PATCH. A blocked link stays blocked whatever its new URL is; only moderation lifts it.
+   * Decided by the filter, not by an earlier read: checking a URL takes seconds and the link may
+   * be blocked meanwhile.
+   */
+  async updateKeepingBlock(
+    userId: OwnerId,
+    id: Types.ObjectId,
+    update: Partial<Link>,
+  ): Promise<LinkRow | null> {
+    const { status, safetyCheckPending, ...rest } = update;
+    if (status !== undefined) {
+      const row = await this.model
+        .findOneAndUpdate(
+          this.scope(userId, { _id: id, status: trusted({ $ne: 'blocked' }) }),
+          { $set: this.cleanUpdate({ ...rest, status, safetyCheckPending }) },
+          { returnDocument: 'after', runValidators: true },
+        )
+        .lean<LinkRow>()
+        .exec();
+      if (row) return row;
+    }
+    return (await this.updateById(userId, id, rest)) as LinkRow | null;
   }
 
   /**

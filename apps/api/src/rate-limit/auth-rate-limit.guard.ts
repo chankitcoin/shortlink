@@ -16,7 +16,7 @@ export class AuthRateLimitGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<Request>();
-    const key = `rl:auth:${this.ipHasher.hash(clientIp(req))}`;
+    const key = `rl:auth:${this.ipHasher.hashNetwork(clientIp(req))}`;
     await this.limiter.consume(key, AUTH_RATE_LIMIT.limit, AUTH_RATE_LIMIT.windowSeconds);
     return true;
   }

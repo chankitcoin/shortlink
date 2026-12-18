@@ -6,6 +6,7 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { LinkRow, LinksRepository } from '../database/repositories/links.repository';
 import { RetiredCodesRepository } from '../database/repositories/retired-codes.repository';
 import { Link } from '../database/schemas/link.schema';
+import { AccountDeletionService } from '../me/account-deletion.service';
 import { RateLimiterService } from '../rate-limit/rate-limiter.service';
 import { LinkCacheService } from '../redis/link-cache.service';
 import { randomCode } from './code-generator';
@@ -53,6 +54,7 @@ export class LinksService {
     private readonly urls: UrlValidatorService,
     private readonly limiter: RateLimiterService,
     private readonly cache: LinkCacheService,
+    private readonly deletion: AccountDeletionService,
   ) {}
 
   async create(userId: string, dto: CreateLinkDto): Promise<LinkView> {
@@ -88,6 +90,7 @@ export class LinksService {
       if (!row)
         throw new ApiError('SERVICE_UNAVAILABLE', 'Could not allocate a short code, try again');
     }
+    if (!(await this.deletion.keepIfOwnerExists(userId))) throw new ApiError('UNAUTHORIZED');
     // The redirect module caches "not found" for a while; a new code must be visible at once.
     await this.cache.invalidate([row.code]);
     return this.toView(row);
@@ -122,13 +125,10 @@ export class LinksService {
       await this.consumeUrlQuota(userId);
       const url = await this.urls.check(dto.originalUrl);
       update.originalUrl = url.href;
-      // A blocked link stays blocked whatever its new URL is; only moderation lifts it.
-      if (current.status !== 'blocked') {
-        update.status = url.status;
-        update.safetyCheckPending = url.status === 'flagged';
-      }
+      update.status = url.status;
+      update.safetyCheckPending = url.status === 'flagged';
     }
-    const row = (await this.links.updateById(userId, current._id, update)) as LinkRow | null;
+    const row = await this.links.updateKeepingBlock(userId, current._id, update);
     if (!row) throw new ApiError('NOT_FOUND');
     await this.cache.invalidate([row.code]);
     return this.toView(row);

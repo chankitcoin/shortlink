@@ -33,6 +33,6 @@ import { EmailVerifiedGuard, JwtAuthGuard, SameOriginGuard } from './guards';
     SameOriginGuard,
     { provide: APP_GUARD, useClass: SameOriginGuard },
   ],
-  exports: [AuthService, JwtAuthGuard, EmailVerifiedGuard, JwtModule],
+  exports: [AccountDeletionService, AuthService, JwtAuthGuard, EmailVerifiedGuard, JwtModule],
 })
 export class AuthModule {}

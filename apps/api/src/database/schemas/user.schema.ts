@@ -23,6 +23,10 @@ export class User {
   @Prop({ default: false })
   emailVerified!: boolean;
 
+  /** Access tokens issued before this moment are refused. Set by a password reset. */
+  @Prop({ type: Date, default: null })
+  sessionsValidFrom!: Date | null;
+
   createdAt!: Date;
   updatedAt!: Date;
 }
