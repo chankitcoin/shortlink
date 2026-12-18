@@ -51,14 +51,14 @@ Facts (read-only, from มะลิ): zone `macdev.online` exists in Cloudflare,
 
 ```
 PR -> CI (lint, typecheck, test, build, e2e) -> review -> merge to main
-main -> auto deploy to STAGING (Vercel + Render git integration)
+main -> (manual, owner-approved) deploy to STAGING (see docs/DEPLOY.md; auto deploy is OFF)
 tag vX.Y.Z (or manual approval) -> 🔒 PRODUCTION
 ```
 
-- Staging deploys automatically from `main` only after CI is green (Render "after CI checks pass", Vercel production branch = main for staging project).
+- Deploys are **manual**: `render.yaml` sets `autoDeployTrigger: off` and `apps/web/vercel.json` disables git deployments. Nothing deploys on merge. Each deploy needs the owner's approval (docs/DEPLOY.md).
 - Production is a separate Vercel project/Render service, deployed only by a manual action the user approved.
 - GitHub environments `staging` / `production` with required reviewer on production (needs the repo admin permission that the GitHub App now has; 🔒 do not enable until approved). `main` is protected by a ruleset the user set on 2026-12-18: PR required, `ci` + `e2e` required, no force push, no deletion, no bypass.
-- Database changes: indexes are created by the app on boot; any destructive migration needs a written plan and approval first.
+- Database changes: the app builds every collection and index at boot, in production too, and refuses to start if one cannot be built, so a failed boot in the Render log is the signal to look at; any destructive migration needs a written plan and approval first.
 
 ## 6) Monitoring and logging
 
@@ -71,7 +71,7 @@ tag vX.Y.Z (or manual approval) -> 🔒 PRODUCTION
 
 ## 7) Backup and recovery
 
-- Atlas M0 has **no automatic backup**. Weekly `mongodump` of `users`, `links`, `linkDailyStats`, `blockedDomains` (skip `clicks`, it is rebuildable and capped) from a GitHub Actions scheduled job, encrypted, stored as a private artifact or in private storage the user approves (🔒). Restore drill once before launch.
+- Atlas M0 has **no automatic backup**. Weekly `mongodump` of `users`, `links`, `linkDailyStats`, `blockedDomains` (skip `clicks`, it is rebuildable and capped) with `scripts/ops/backup.sh`, run by hand (no scheduled job exists), encrypted, stored in private storage the user approves (🔒). A scheduled job needs the owner's approval and a secret store first. Restore drill once before launch.
 - Redis holds only cache and queue, so no backup. Losing it loses at most the pending click batch.
 - RPO about 7 days, RTO about 1 hour for staging. Tighten for production if the user wants.
 
