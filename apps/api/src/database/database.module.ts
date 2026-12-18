@@ -1,5 +1,6 @@
-import { Global, Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
+import { Global, Module, OnModuleInit } from '@nestjs/common';
+import { InjectConnection, MongooseModule } from '@nestjs/mongoose';
+import { Connection } from 'mongoose';
 import { configureMongoose } from './mongoose.config';
 import { MODEL_DEFINITIONS } from './schemas';
 import { LinksRepository } from './repositories/links.repository';
@@ -28,7 +29,9 @@ const repositories = [
         return {
           uri,
           sanitizeFilter: true,
-          autoIndex: process.env.NODE_ENV !== 'production',
+          // Also in production: nothing else creates the indexes (docs/STAGING.md), and without the
+          // unique and TTL ones duplicate accounts are possible and old clicks are never removed.
+          autoIndex: true,
           maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE ?? 10), // Atlas M0 has a low connection limit
         };
       },
@@ -38,4 +41,11 @@ const repositories = [
   providers: repositories,
   exports: [MongooseModule, ...repositories],
 })
-export class DatabaseModule {}
+export class DatabaseModule implements OnModuleInit {
+  constructor(@InjectConnection() private readonly connection: Connection) {}
+
+  /** Waits for every collection and index. A unique index that cannot be built stops the boot. */
+  async onModuleInit(): Promise<void> {
+    await Promise.all(Object.values(this.connection.models).map((model) => model.init()));
+  }
+}
