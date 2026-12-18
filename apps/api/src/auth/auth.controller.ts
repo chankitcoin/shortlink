@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { CookieOptions, Request, Response } from 'express';
 import { ClientIp } from '../common/request-context';
-import { AuthRateLimitGuard, UseRefreshRateLimit } from '../rate-limit/auth-rate-limit.guard';
+import { AuthRateLimitGuard, UseSessionRateLimit } from '../rate-limit/auth-rate-limit.guard';
 import { REFRESH_TOKEN_TTL_SECONDS } from '../database/constants';
 import { ApiError } from '../common/api-error';
 import { AuthService, RefreshBusyError, UserView } from './auth.service';
@@ -64,7 +64,7 @@ export class AuthController {
   }
 
   @Post('refresh')
-  @UseRefreshRateLimit()
+  @UseSessionRateLimit()
   @HttpCode(200)
   async refresh(
     @Req() req: Request,
@@ -87,6 +87,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @UseSessionRateLimit()
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     await this.auth.logout(readRefreshCookie(req));

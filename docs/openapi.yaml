@@ -190,7 +190,7 @@ paths:
       operationId: refreshToken
       tags: [auth]
       summary: Rotate the refresh token and get a new access token
-      description: Reusing a revoked refresh token revokes the whole token family. Own rate limit of 120/min per IP.
+      description: Reusing a revoked refresh token revokes the whole token family. Rate limit of 120/min per IP, shared with /auth/logout and separate from the other auth endpoints.
       security: [{ refreshCookie: [] }]
       responses:
         '200':
@@ -218,6 +218,7 @@ paths:
       operationId: logout
       tags: [auth]
       summary: Revoke the current refresh token and clear the cookie
+      description: Rate limit of 120/min per IP, shared with /auth/refresh and separate from the other auth endpoints.
       security: [{ refreshCookie: [] }]
       responses:
         '204': { description: Logged out (also when the cookie is missing or unknown) }

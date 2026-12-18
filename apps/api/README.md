@@ -56,7 +56,7 @@ about 3,800 clicks over the last 30 days, matching `links.clickCount` and `linkD
   (`403 CAPTCHA_REQUIRED`) until one login succeeds. Not a lock, so nobody can keep the owner out.
 - Turnstile: the token must be solved on the host of `APP_URL` for the form's own action (`CAPTCHA_ACTIONS` in
   `packages/shared`). Cloudflare's test secrets skip this check and are refused in production.
-- Rate limits in Redis: auth endpoints 10/min/IP, `/auth/refresh` 120/min/IP on its own (`429` + `Retry-After`). Redis down → `503 SERVICE_UNAVAILABLE`.
+- Rate limits in Redis: auth endpoints 10/min/IP, `/auth/refresh` and `/auth/logout` together 120/min/IP (`429` + `Retry-After`). Redis down → `503 SERVICE_UNAVAILABLE`.
 - Guards for other modules: `JwtAuthGuard` (sets `req.user = { id, emailVerified }`, rejects tokens of deleted users),
   `EmailVerifiedGuard` (`403 EMAIL_NOT_VERIFIED`), `@CurrentUser()`.
 - `POST /me/delete`: moves every code to `retiredCodes`, drops `link:{code}` cache keys, then deletes links, clicks,

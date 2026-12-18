@@ -8,14 +8,15 @@ import { RateLimiterService } from './rate-limiter.service';
 /** ARCHITECTURE §6: auth endpoints 10 requests/minute/IP, fail-closed when Redis is down (§9.8). */
 export const AUTH_RATE_LIMIT = { limit: 10, windowSeconds: 60 } as const;
 /**
- * POST /auth/refresh counts apart: the browser sends it by itself on every page load, so a few
- * colleagues behind one IP would use up the 10 above and be signed out. The token is 256 random
- * bits and cannot be guessed; this limit only protects the database.
+ * POST /auth/refresh and /auth/logout share their own count. The browser sends refresh by itself
+ * on every page load, so a few colleagues behind one IP would use up the 10 above and be signed
+ * out; a refused logout would leave the session open on a shared computer. The token is 256
+ * random bits and cannot be guessed; this limit only protects the database.
  */
-export const REFRESH_RATE_LIMIT = { limit: 120, windowSeconds: 60 } as const;
+export const SESSION_RATE_LIMIT = { limit: 120, windowSeconds: 60 } as const;
 
-const REFRESH_BUCKET = 'rate-limit:refresh-bucket';
-export const UseRefreshRateLimit = () => SetMetadata(REFRESH_BUCKET, true);
+const SESSION_BUCKET = 'rate-limit:session-bucket';
+export const UseSessionRateLimit = () => SetMetadata(SESSION_BUCKET, true);
 
 @Injectable()
 export class AuthRateLimitGuard implements CanActivate {
@@ -27,9 +28,9 @@ export class AuthRateLimitGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<Request>();
-    const isRefresh = this.reflector.get<boolean>(REFRESH_BUCKET, ctx.getHandler()) === true;
-    const [bucket, { limit, windowSeconds }] = isRefresh
-      ? (['refresh', REFRESH_RATE_LIMIT] as const)
+    const isSession = this.reflector.get<boolean>(SESSION_BUCKET, ctx.getHandler()) === true;
+    const [bucket, { limit, windowSeconds }] = isSession
+      ? (['session', SESSION_RATE_LIMIT] as const)
       : (['auth', AUTH_RATE_LIMIT] as const);
     const key = `rl:${bucket}:${this.ipHasher.hashNetwork(clientIp(req))}`;
     await this.limiter.consume(key, limit, windowSeconds);

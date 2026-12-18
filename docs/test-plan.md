@@ -309,7 +309,7 @@
 | SEC-RL-03  | 429 มี `Retry-After`, รูปแบบ error ตาม contract, limit คืนหลังหมดช่วง (fake time)                                                                | ☐   |
 | SEC-RL-04  | limit ใช้ Redis กลาง (2 instance ของ API นับร่วมกัน)                                                                                            | ☐   |
 | SEC-RL-05  | Redis ล่ม: auth และสร้างลิงก์ตอบ 503 `SERVICE_UNAVAILABLE` (หลบ rate limit ไม่ได้); redirect ปล่อยผ่าน limit ชั่วคราวตามที่ตกลง (ยอมรับความเสี่ยง, บันทึกไว้) | ☐   |
-| SEC-RL-07  | `/auth/refresh` แยกโควตา 120/นาที/IP จาก auth 10/นาที/IP ทั้งสองทาง                                                                             | ☐   |
+| SEC-RL-07  | `/auth/refresh` และ `/auth/logout` ใช้โควตาร่วมกัน 120/นาที/IP แยกจาก auth 10/นาที/IP; auth เต็มแล้ว logout ยังได้ 204 และ token ถูกยกเลิก             | ☐   |
 | SEC-CAP-01 | register / resend / forgot ไม่มี captcha หรือ token ไม่ผ่าน → ปฏิเสธ                                                                              | ☐   |
 | SEC-CAP-02 | ใช้ captcha token เดิมซ้ำ (Turnstile token ใช้ได้ครั้งเดียว; ทดสอบบน staging เพราะ test key ผ่านเสมอ)                                                | ☐   |
 | SEC-CAP-03 | Production ไม่ได้ใช้ test key (ตรวจ env ตอนบูต: ถ้า NODE_ENV=production + test key → ไม่บูต)                                                       | ☐   |
