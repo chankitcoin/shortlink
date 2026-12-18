@@ -60,6 +60,19 @@ describe('rate limits cannot be dodged with IPv6 rotation', () => {
     }
     expect(codes).toEqual([...Array(10).fill(401), 429]);
   });
+
+  it('API-VER-06: the 11th resend in a minute from one IP is 429 RATE_LIMITED', async () => {
+    const ip = nextIp();
+    const codes: number[] = [];
+    let last;
+    for (let i = 1; i <= 11; i += 1) {
+      const body = { email: `resend-${i}@review.test`, captchaToken: CAPTCHA_OK };
+      last = await post(`${A}/resend-verification`, body, ip);
+      codes.push(last.status);
+    }
+    expect(codes).toEqual([...Array(10).fill(204), 429]);
+    expect(last?.body.error.code).toBe('RATE_LIMITED');
+  });
 });
 
 describe('login lock', () => {
