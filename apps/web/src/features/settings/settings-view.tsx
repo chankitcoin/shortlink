@@ -26,10 +26,12 @@ export function SettingsView() {
             <Info label="ชื่อ">{user.name}</Info>
             <Info label="อีเมล">
               {user.email}
-              <span
-                className={`mt-1 flex items-center gap-1.5 text-sm ${user.emailVerified ? 'text-success' : 'text-warning'}`}
-              >
-                <VerifiedIcon className="size-4 shrink-0" aria-hidden="true" />
+              {/* Only the icon has the status colour: as small text it is below 4.5:1 on this card. */}
+              <span className="mt-1 flex items-center gap-1.5 text-sm">
+                <VerifiedIcon
+                  className={`size-4 shrink-0 ${user.emailVerified ? 'text-success' : 'text-warning'}`}
+                  aria-hidden="true"
+                />
                 {user.emailVerified ? 'ยืนยันแล้ว' : 'ยังไม่ได้ยืนยัน'}
               </span>
             </Info>
