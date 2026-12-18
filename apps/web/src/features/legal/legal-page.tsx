@@ -5,7 +5,7 @@ export function ToFill({ children }: { children: string }) {
   return (
     <mark
       data-testid="to-fill"
-      className="rounded border border-warning bg-secondary px-1 text-foreground"
+      className="rounded border border-warning box-decoration-clone bg-secondary px-1 text-foreground"
     >
       [ต้องเติม: {children}]
     </mark>

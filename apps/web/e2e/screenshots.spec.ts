@@ -26,6 +26,7 @@ test.describe('screenshots @screenshots', () => {
 
         for (const name of ['privacy', 'terms']) {
           await page.goto(`/${name}`);
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
           await shot(`00-${name}`);
         }
 
