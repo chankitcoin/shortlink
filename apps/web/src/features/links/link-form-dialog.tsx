@@ -15,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { FormError } from '@/features/auth/form-error';
 import { linksApi, type Link } from '@/lib/api/links';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 import { AliasPreview } from './alias-preview';
 import { applyLinkError } from './link-error';
 import {
@@ -49,6 +50,7 @@ export function CreateLinkDialog({
     setError: setFieldError,
     formState: { errors, isSubmitting },
   } = form;
+  const retryRef = useRetryFocus(error !== null && !isSubmitting);
 
   useEffect(() => {
     if (dialog.open) {
@@ -111,7 +113,7 @@ export function CreateLinkDialog({
             <Button variant="secondary" onClick={() => dialog.onOpenChange(false)}>
               ยกเลิก
             </Button>
-            <Button type="submit" variant="accent" disabled={isSubmitting}>
+            <Button ref={retryRef} type="submit" variant="accent" disabled={isSubmitting}>
               {isSubmitting ? 'กำลังสร้าง…' : 'สร้างลิงก์'}
             </Button>
           </DialogFooter>
@@ -137,6 +139,7 @@ export function EditLinkDialog({
     resolver: zodResolver(editLinkSchema),
     defaultValues: { originalUrl: '', title: '' },
   });
+  const retryRef = useRetryFocus(error !== null && !isSubmitting);
 
   useEffect(() => {
     if (dialog.open && link) {
@@ -181,7 +184,7 @@ export function EditLinkDialog({
             <Button variant="secondary" onClick={() => dialog.onOpenChange(false)}>
               ยกเลิก
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button ref={retryRef} type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'กำลังบันทึก…' : 'บันทึก'}
             </Button>
           </DialogFooter>

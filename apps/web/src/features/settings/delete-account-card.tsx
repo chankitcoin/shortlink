@@ -17,6 +17,7 @@ import { FormError } from '@/features/auth/form-error';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/auth-provider';
 import { passwordLockedTh } from '@/lib/errors';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 
 const CONFIRM_WORD = 'ลบ';
 
@@ -30,6 +31,7 @@ export function DeleteAccountCard() {
   const [word, setWord] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const retryRef = useRetryFocus(error !== null && !busy);
 
   const askToConfirm = (event: React.FormEvent) => {
     event.preventDefault();
@@ -130,6 +132,7 @@ export function DeleteAccountCard() {
                 ยกเลิก
               </Button>
               <Button
+                ref={retryRef}
                 type="submit"
                 variant="destructive"
                 disabled={busy || word.trim() !== CONFIRM_WORD}

@@ -12,6 +12,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { authApi } from '@/lib/api/auth';
 import { ApiError, setAccessToken } from '@/lib/api/client';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { resetSchema, type ResetInput } from './schemas';
@@ -29,6 +30,7 @@ export function ResetForm() {
     resolver: zodResolver(resetSchema),
     defaultValues: { newPassword: '', confirmPassword: '' },
   });
+  const retryRef = useRetryFocus(error !== null && !isSubmitting);
 
   if (!token) {
     return (
@@ -80,7 +82,7 @@ export function ResetForm() {
             <Link href="/auth/forgot-password">ขอลิงก์ใหม่</Link>
           </Button>
         )}
-        <Button type="submit" block disabled={isSubmitting}>
+        <Button ref={retryRef} type="submit" block disabled={isSubmitting}>
           {isSubmitting ? 'กำลังบันทึก…' : 'บันทึกรหัสผ่านใหม่'}
         </Button>
       </form>

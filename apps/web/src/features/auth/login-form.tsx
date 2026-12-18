@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/auth-provider';
 import { safeNextPath } from '@/lib/safe-next';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { loginSchema, type LoginInput } from './schemas';
@@ -34,6 +35,7 @@ export function LoginForm() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
+  const retryRef = useRetryFocus(error !== null && !isSubmitting);
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
     setError(null);
@@ -69,7 +71,7 @@ export function LoginForm() {
         </FormField>
         {needCaptcha && <Captcha key={captchaKey} action="login" onToken={setCaptchaToken} />}
         <FormError message={error} />
-        <Button type="submit" block disabled={isSubmitting}>
+        <Button ref={retryRef} type="submit" block disabled={isSubmitting}>
           {isSubmitting ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
         </Button>
       </form>

@@ -1,0 +1,258 @@
+import type { Locator, Page } from '@playwright/test';
+import { DEMO, captchaSolved, expect, login, test } from './fixtures';
+
+/**
+ * A submit button is disabled while sending, and a disabled button loses the keyboard focus. After a
+ * failure the focus must be back on it, every time, so that keyboard users can try again at once.
+ */
+interface Fault {
+  path: string;
+  method?: string;
+  status: number;
+  code: string;
+}
+
+/** Slow enough for the disabled button to be painted, which is when the browser drops the focus. */
+const setFault = (page: Page, fault: Fault | null) =>
+  page.evaluate(
+    (value) => localStorage.setItem('msw:faults', value),
+    JSON.stringify(fault ? [{ delayMs: 300, ...fault }] : []),
+  );
+
+const unavailable = (path: string, method = 'POST'): Fault => ({
+  path,
+  method,
+  status: 503,
+  code: 'SERVICE_UNAVAILABLE',
+});
+
+/** Two failures in a row with the same message. `beforeRetry` runs once the first one is on screen. */
+async function failsTwice(
+  page: Page,
+  { fault, submit, alert }: { fault: Fault; submit: Locator; alert: Locator },
+  beforeRetry?: () => Promise<void>,
+) {
+  await setFault(page, fault);
+  let calls = 0;
+  page.on('request', (r) => {
+    if (
+      r.method() === fault.method &&
+      new RegExp(fault.path).test(r.url().split('/api/v1')[1] ?? '')
+    )
+      calls += 1;
+  });
+  await submit.focus();
+  for (const attempt of [1, 2]) {
+    await page.keyboard.press('Enter');
+    await expect(submit).toBeDisabled();
+    await expect(submit).toBeEnabled();
+    await expect(alert).toBeVisible();
+    expect(calls).toBe(attempt);
+    await expect(submit, `focus after failure ${attempt}`).toBeFocused({ timeout: 2_000 });
+    if (attempt === 1) await beforeRetry?.();
+  }
+}
+
+const formAlert = (page: Page) => page.getByTestId('form-error');
+/** The name changes while sending, so the button is found by its place in the form. */
+const submitOf = (scope: Page | Locator) => scope.locator('button[type="submit"]');
+
+test.describe('auth forms: focus after a failed submit', () => {
+  test('login', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('อีเมล').fill(DEMO.email);
+    await page.getByLabel('รหัสผ่าน', { exact: true }).fill(DEMO.password);
+    await failsTwice(page, {
+      fault: unavailable('^/auth/login$'),
+      submit: submitOf(page),
+      alert: formAlert(page),
+    });
+  });
+
+  test('register', async ({ page }) => {
+    await page.goto('/register');
+    await page.getByLabel('ชื่อ', { exact: true }).fill('ทดสอบ');
+    await page.getByLabel('อีเมล').fill('new@example.com');
+    await page.getByLabel(/^รหัสผ่าน/).fill('long-password-123');
+    await captchaSolved(page);
+    await failsTwice(
+      page,
+      {
+        fault: unavailable('^/auth/register$'),
+        submit: submitOf(page),
+        alert: formAlert(page),
+      },
+      () => captchaSolved(page),
+    );
+  });
+
+  test('forgot password', async ({ page }) => {
+    await page.goto('/auth/forgot-password');
+    await page.getByLabel('อีเมล').fill(DEMO.email);
+    await captchaSolved(page);
+    await failsTwice(
+      page,
+      {
+        fault: unavailable('^/auth/forgot-password$'),
+        submit: submitOf(page),
+        alert: formAlert(page),
+      },
+      () => captchaSolved(page),
+    );
+  });
+
+  test('reset password', async ({ page }) => {
+    await page.goto('/auth/reset-password?token=valid-token');
+    await page.getByLabel(/^รหัสผ่านใหม่/).fill('long-password-123');
+    await page.getByLabel('ยืนยันรหัสผ่านใหม่').fill('long-password-123');
+    await failsTwice(page, {
+      fault: unavailable('^/auth/reset-password$'),
+      submit: submitOf(page),
+      alert: formAlert(page),
+    });
+  });
+
+  test('confirm email', async ({ page }) => {
+    await page.goto('/auth/verify-email?token=valid-token');
+    await page.getByLabel('รหัสผ่านที่ตั้งตอนสมัคร').fill('long-password-123');
+    await failsTwice(page, {
+      fault: unavailable('^/auth/verify-email$'),
+      submit: submitOf(page),
+      alert: formAlert(page),
+    });
+  });
+
+  test('confirm email: a wrong password goes to the field, not the button', async ({ page }) => {
+    await page.goto('/auth/verify-email?token=valid-token');
+    const password = page.getByLabel('รหัสผ่านที่ตั้งตอนสมัคร');
+    await password.fill('wrong-password-1');
+    for (let i = 0; i < 2; i++) {
+      await submitOf(page).press('Enter');
+      await expect(submitOf(page)).toBeDisabled();
+      await expect(submitOf(page)).toBeEnabled();
+      await expect(password).toBeFocused();
+      await expect(password).toHaveAccessibleDescription(/รหัสผ่านไม่ตรง/);
+    }
+  });
+
+  test('confirm email: a refused link goes to the next step', async ({ page }) => {
+    await page.goto('/auth/verify-email?token=expired-token');
+    await page.getByLabel('รหัสผ่านที่ตั้งตอนสมัคร').fill('long-password-123');
+    await submitOf(page).press('Enter');
+    await expect(page.getByRole('heading', { name: 'ยืนยันอีเมลไม่สำเร็จ' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'ส่งอีเมลอีกครั้ง' })).toBeFocused();
+  });
+
+  test('focus stays in the field when Enter was pressed there', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('อีเมล').fill(DEMO.email);
+    const password = page.getByLabel('รหัสผ่าน', { exact: true });
+    await password.fill('wrong-password');
+    await password.press('Enter');
+    await expect(formAlert(page)).toBeVisible();
+    await expect(submitOf(page)).toBeEnabled();
+    await expect(password).toBeFocused();
+  });
+});
+
+test.describe('links: focus after a failed request', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/login?next=%2Fapp%2Flinks');
+    await login(page, DEMO);
+    await expect(page.getByTestId('link-row').first()).toBeVisible();
+  });
+
+  const openDetail = async (page: Page) => {
+    await page.getByRole('main').getByRole('link', { name: 'promo', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'promo' })).toBeVisible();
+  };
+
+  test('create dialog, then a field error goes to the field', async ({ page }) => {
+    await page.getByRole('button', { name: 'สร้างลิงก์ใหม่' }).click();
+    const dialog = page.getByTestId('create-link-dialog');
+    const url = dialog.getByLabel('ลิงก์ปลายทาง');
+    await url.fill('https://example.com/focus');
+    await failsTwice(page, {
+      fault: unavailable('^/links$'),
+      submit: submitOf(dialog),
+      alert: formAlert(page),
+    });
+
+    await setFault(page, null);
+    await url.fill('https://unsafe.example.com/');
+    await submitOf(dialog).press('Enter');
+    await expect(url).toHaveAttribute('aria-invalid', 'true');
+    await expect(submitOf(dialog)).toBeEnabled();
+    await expect(url).toBeFocused();
+  });
+
+  test('edit dialog', async ({ page }) => {
+    await openDetail(page);
+    await page.getByRole('button', { name: 'แก้ไข', exact: true }).click();
+    const dialog = page.getByTestId('edit-link-dialog');
+    await dialog.getByLabel('ชื่อเรียก').fill('ชื่อใหม่');
+    await failsTwice(page, {
+      fault: unavailable('^/links/[^/]+$', 'PATCH'),
+      submit: submitOf(dialog),
+      alert: formAlert(page),
+    });
+  });
+
+  test('delete dialog: Tab while sending stays in the dialog', async ({ page }) => {
+    await openDetail(page);
+    await page.getByRole('button', { name: 'ลบ', exact: true }).click();
+    const dialog = page.getByTestId('delete-link-dialog');
+    const submit = dialog.getByRole('button', { name: /^(ลบลิงก์|กำลังลบ…)$/ });
+    await failsTwice(page, {
+      fault: unavailable('^/links/[^/]+$', 'DELETE'),
+      submit,
+      alert: formAlert(page),
+    });
+
+    await page.keyboard.press('Enter');
+    await expect(submit).toBeDisabled();
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await expect(submit).toBeEnabled();
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await expect(submit).not.toBeFocused(); // the user moved on: do not pull the focus back
+  });
+
+  test('turn a link off', async ({ page }) => {
+    await openDetail(page);
+    await failsTwice(page, {
+      fault: unavailable('^/links/[^/]+$', 'PATCH'),
+      submit: page.getByRole('button', { name: 'ปิดใช้งาน' }),
+      alert: page.getByRole('main').getByRole('alert'),
+    });
+  });
+
+  for (const format of ['PNG', 'SVG']) {
+    test(`QR dialog: ${format} download`, async ({ page }) => {
+      const row = page.getByTestId('link-row').first();
+      await row.getByRole('button', { name: /^QR Code ของ/ }).click();
+      const dialog = page.getByTestId('qr-dialog');
+      const submit = dialog.getByRole('button', { name: `ดาวน์โหลด QR Code แบบ ${format}` });
+      await expect(submit).toBeVisible();
+      await failsTwice(page, {
+        fault: unavailable('^/links/[^/]+/qr', 'GET'),
+        submit,
+        alert: dialog.getByRole('alert'),
+      });
+    });
+  }
+});
+
+test('delete account dialog: focus after a failed request', async ({ page }) => {
+  await page.goto('/login?next=%2Fapp%2Fsettings');
+  await login(page, DEMO);
+  await page.getByLabel('ยืนยันด้วยรหัสผ่าน').fill(DEMO.password);
+  await page.getByRole('button', { name: 'ลบบัญชีของฉัน' }).click();
+  const dialog = page.getByTestId('delete-account-dialog');
+  await dialog.getByLabel('พิมพ์คำว่า "ลบ" เพื่อยืนยัน').fill('ลบ');
+  await failsTwice(page, {
+    fault: unavailable('^/me/delete$'),
+    submit: submitOf(dialog),
+    alert: formAlert(page),
+  });
+});
