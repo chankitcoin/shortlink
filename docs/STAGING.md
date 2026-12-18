@@ -10,7 +10,7 @@ Author: เจ็ท (DevOps). Status: proposal only. **No deploy, no DNS change
 | API (NestJS)     | Node 22, `node dist/main.js`, `PORT` (default 4000) | Also runs worker (click queue) and re-check jobs. `WORKER` env decides if the worker runs in-process                             |
 | MongoDB          | Atlas M0 (512 MB, free)                             | Clicks use time series + 90 day TTL. Set an alert near 400 MB                                                                    |
 | Redis            | Upstash (free tier)                                 | BullMQ needs a non-eviction Redis with TCP (`rediss://`). Check the free tier command limit against click volume before choosing |
-| Mail             | Provider not approved yet                           | Production refuses to start without `MAIL_PROVIDER`. Staging can use `console` only if no real users sign up                     |
+| Mail             | `SMTP_*` of any provider (none approved yet)        | Production needs `MAIL_PROVIDER=smtp` and all `SMTP_*`. `console` logs the links: staging only, without real users               |
 | Turnstile        | Cloudflare Turnstile keys                           | Staging uses the public test keys                                                                                                |
 
 ## 2) Hosting options (pick one, 🔒 sign-ups need approval)
