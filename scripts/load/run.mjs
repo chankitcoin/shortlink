@@ -105,7 +105,11 @@ try {
       __v: 0,
     });
   }
-  if (external) await db.dropDatabase();
+  if (external)
+    await db
+      .collection('links')
+      .drop()
+      .catch(() => {}); // a fresh CI database has none
   await db.collection('links').insertMany(docs);
 
   // --- API --------------------------------------------------------------------------------------
@@ -113,6 +117,8 @@ try {
   const env = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
+    // service containers listen on 27017/6379; the API guard only allows that inside CI
+    ...(external ? { GITHUB_ACTIONS: 'true' } : {}),
     NODE_ENV: 'development',
     PORT: String(apiPort),
     MONGODB_URI: mongoUri,
@@ -131,15 +137,21 @@ try {
   let apiLog = '';
   api.stdout.on('data', (d) => (apiLog += d));
   api.stderr.on('data', (d) => (apiLog += d));
+  let lastProbe = 'no answer';
   for (let i = 0; ; i++) {
-    if (i > 100) throw new Error(`API did not start:\n${apiLog.slice(-2000)}`);
+    if (i > 300)
+      throw new Error(
+        `API did not return 302 for the first seeded code (last: ${lastProbe}):\n${apiLog.slice(-1500)}`,
+      );
     try {
       const r = await fetch(`${base}/api/v1/r/${code(0)}`, {
         redirect: 'manual',
         headers: { 'user-agent': 'readiness-probe-bot/1.0' },
       });
+      lastProbe = String(r.status);
       if (r.status === 302) break;
-    } catch {
+    } catch (e) {
+      lastProbe = e.message;
       // not up yet
     }
     await sleep(300);
