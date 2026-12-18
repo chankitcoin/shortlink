@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { linksApi, type Link } from '@/lib/api/links';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 
 type Format = 'png' | 'svg';
 
@@ -43,7 +44,12 @@ export function useQrImage(id: string | null) {
 
 function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
   const [busy, setBusy] = useState<Format | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ format: Format; message: string } | null>(null);
+  // Both buttons are disabled while one downloads: go back to the one that was pressed.
+  const retryRefs = {
+    png: useRetryFocus(error?.format === 'png' && busy === null),
+    svg: useRetryFocus(error?.format === 'svg' && busy === null),
+  };
 
   const download = async (format: Format) => {
     setBusy(format);
@@ -59,7 +65,10 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      setError(e instanceof ApiError ? e.messageTh : 'ดาวน์โหลดไม่สำเร็จ');
+      setError({
+        format,
+        message: e instanceof ApiError ? e.messageTh : 'ดาวน์โหลดไม่สำเร็จ',
+      });
     } finally {
       setBusy(null);
     }
@@ -71,6 +80,7 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
         {(['png', 'svg'] as const).map((format) => (
           <Button
             key={format}
+            ref={retryRefs[format]}
             variant="secondary"
             onClick={() => download(format)}
             disabled={busy !== null}
@@ -81,7 +91,7 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
           </Button>
         ))}
       </div>
-      {error && <Alert variant="error">{error}</Alert>}
+      {error && <Alert variant="error">{error.message}</Alert>}
     </div>
   );
 }

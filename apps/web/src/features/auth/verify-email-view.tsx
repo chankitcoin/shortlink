@@ -32,6 +32,8 @@ export function VerifyEmailView() {
   const [state, setState] = useState<State>(token ? 'confirm' : 'check-inbox');
   const [failure, setFailure] = useState<string | null>(null);
   const [pendingEmail, setPendingEmail] = useState('');
+  // A refused link removes the form that had the focus: go on to the next step.
+  const resendRef = useRetryFocus(state === 'failed');
 
   useEffect(() => {
     setPendingEmail(sessionStorage.getItem(PENDING_EMAIL_KEY) ?? '');
@@ -87,7 +89,7 @@ export function VerifyEmailView() {
           </p>
         )}
       </div>
-      <ResendForm defaultEmail={pendingEmail} />
+      <ResendForm defaultEmail={pendingEmail} openRef={resendRef} />
       <p className="mt-4 text-center">
         <Link
           href="/login"
@@ -123,6 +125,7 @@ function ConfirmForm({
     resolver: zodResolver(verifySchema),
     defaultValues: { password: '' },
   });
+  const retryRef = useRetryFocus(error !== null && !isSubmitting);
 
   const onSubmit = handleSubmit(async ({ password }) => {
     setError(null);
@@ -151,7 +154,7 @@ function ConfirmForm({
           <PasswordInput autoComplete="current-password" {...register('password')} />
         </FormField>
         <FormError message={error} />
-        <Button type="submit" block disabled={isSubmitting}>
+        <Button ref={retryRef} type="submit" block disabled={isSubmitting}>
           {isSubmitting ? 'กำลังยืนยัน…' : 'ยืนยันอีเมล'}
         </Button>
       </form>
@@ -168,7 +171,13 @@ function ConfirmForm({
   );
 }
 
-function ResendForm({ defaultEmail }: { defaultEmail: string }) {
+function ResendForm({
+  defaultEmail,
+  openRef,
+}: {
+  defaultEmail: string;
+  openRef: React.Ref<HTMLButtonElement>;
+}) {
   const [open, setOpen] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
@@ -194,7 +203,13 @@ function ResendForm({ defaultEmail }: { defaultEmail: string }) {
 
   if (!open) {
     return (
-      <Button variant="secondary" block className="mt-4" onClick={() => setOpen(true)}>
+      <Button
+        ref={openRef}
+        variant="secondary"
+        block
+        className="mt-4"
+        onClick={() => setOpen(true)}
+      >
         ส่งอีเมลอีกครั้ง
       </Button>
     );

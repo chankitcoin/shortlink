@@ -12,6 +12,7 @@ import {
 import { FormError } from '@/features/auth/form-error';
 import { ApiError } from '@/lib/api/client';
 import { linksApi, type Link } from '@/lib/api/links';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 
 export function DeleteLinkDialog({
   link,
@@ -28,6 +29,7 @@ export function DeleteLinkDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const retryRef = useRetryFocus(error !== null && !busy);
 
   useEffect(() => {
     if (open) setError(null);
@@ -80,7 +82,7 @@ export function DeleteLinkDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)} autoFocus>
             ยกเลิก
           </Button>
-          <Button variant="destructive" onClick={remove} disabled={busy}>
+          <Button ref={retryRef} variant="destructive" onClick={remove} disabled={busy}>
             {busy ? 'กำลังลบ…' : 'ลบลิงก์'}
           </Button>
         </DialogFooter>

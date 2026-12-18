@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { emailOnlySchema, type EmailOnlyInput } from './schemas';
@@ -28,6 +29,7 @@ export function ForgotForm() {
     resolver: zodResolver(emailOnlySchema),
     defaultValues: { email: '' },
   });
+  const retryRef = useRetryFocus(error !== null && !isSubmitting);
 
   const onSubmit = handleSubmit(async ({ email }) => {
     setError(null);
@@ -57,7 +59,7 @@ export function ForgotForm() {
           </FormField>
           <Captcha key={captchaKey} action="forgot-password" onToken={setCaptchaToken} />
           <FormError message={error} />
-          <Button type="submit" block disabled={isSubmitting}>
+          <Button ref={retryRef} type="submit" block disabled={isSubmitting}>
             {isSubmitting ? 'กำลังส่ง…' : 'ส่งลิงก์ตั้งรหัสผ่านใหม่'}
           </Button>
         </form>

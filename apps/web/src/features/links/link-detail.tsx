@@ -18,6 +18,7 @@ import type { LinkStats } from '@shortlink/shared';
 import { statsApi } from '@/lib/api/stats';
 import { formatDateTime, lastDays, numberTh } from '@/lib/dates';
 import { useAsync } from '@/lib/use-async';
+import { useRetryFocus } from '@/lib/use-retry-focus';
 import { CopyButton } from './copy-button';
 import { DeleteLinkDialog } from './delete-link-dialog';
 import { EditLinkDialog } from './link-form-dialog';
@@ -41,6 +42,7 @@ export function LinkDetail() {
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const retryRef = useRetryFocus(error !== null && !busy);
   const [notice, setNotice] = useState<string | null>(null);
 
   if (link.status === 'error' && !link.data) {
@@ -128,7 +130,7 @@ export function LinkDetail() {
               แก้ไข
             </Button>
             {!blocked && (
-              <Button variant="secondary" size="sm" onClick={toggle} disabled={busy}>
+              <Button ref={retryRef} variant="secondary" size="sm" onClick={toggle} disabled={busy}>
                 <Power aria-hidden="true" />
                 {data.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
               </Button>
