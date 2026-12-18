@@ -1,9 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../e2e/fixtures';
+import { confirmEmail, expect, test } from '../e2e/fixtures';
 import {
   apiToken,
   bearer,
+  mailLink,
   newAlias,
   ownClientIp,
   registerUser,
@@ -196,4 +197,50 @@ test('A11Y-04 redirect pages served by the API', async ({ page, request }) => {
   } finally {
     await safeBrowsing(request, 'up');
   }
+});
+
+test('A11Y-05 verify email: the password form and every answer to it', async ({
+  page,
+  request,
+}) => {
+  const user = await registerUser(request, 'a11y-verify');
+  const password = page.getByLabel('รหัสผ่านที่ตั้งตอนสมัคร');
+  const success = page.getByRole('heading', { name: 'ยืนยันอีเมลสำเร็จ' });
+
+  await page.goto(await mailLink(request, user.email, 'verify-email'));
+  await expect(password).toBeVisible();
+  await scan(page, 'verify email: form');
+
+  await page.getByRole('button', { name: 'ยืนยันอีเมล', exact: true }).click();
+  await expect(password).toHaveAttribute('aria-invalid', 'true');
+  await scan(page, 'verify email: no password');
+
+  await confirmEmail(page, 'not-the-password');
+  await expect(password).toHaveAccessibleDescription('รหัสผ่านไม่ตรงกับที่ตั้งตอนสมัคร');
+  await expect(password).toBeFocused();
+  await scan(page, 'verify email: wrong password');
+
+  await confirmEmail(page, user.password); // The wrong try did not use up the link.
+  await expect(success).toBeVisible();
+  await scan(page, 'verify email: verified');
+
+  const locked = await registerUser(request, 'a11y-verify-locked');
+  const link = await mailLink(request, locked.email, 'verify-email');
+  for (let i = 1; i <= 5; i++) {
+    const res = await request.post('/api/v1/auth/verify-email', {
+      headers: { 'X-Forwarded-For': `203.0.113.${i}` },
+      data: { token: new URL(link).searchParams.get('token'), password: 'not-the-password' },
+    });
+    expect(res.status(), await res.text()).toBe(403);
+  }
+  await page.goto(link);
+  await confirmEmail(page, locked.password);
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+  await expect(success).toHaveCount(0);
+  await scan(page, 'verify email: locked');
+
+  await page.goto('/auth/verify-email?token=not-a-real-token');
+  await confirmEmail(page, locked.password);
+  await expect(page.getByRole('heading', { name: 'ยืนยันอีเมลไม่สำเร็จ' })).toBeVisible();
+  await scan(page, 'verify email: link refused');
 });
