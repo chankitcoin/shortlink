@@ -55,6 +55,7 @@ A redirect never waits for statistics: the API answers from the Redis cache and 
 - Redirect targets are checked for private and internal addresses (SSRF), and user input cannot become a MongoDB operator.
 - Pages use a Content Security Policy with a nonce for scripts.
 - Rate limits count IPv6 clients by /64 network, so rotating addresses does not help. Login locks after repeated failures.
+- Confirming an email address needs the password chosen at sign-up, so a link alone cannot activate an account that someone else created. After 10 failed logins for one email within an hour, from any IP, login also needs a captcha.
 - IP addresses are stored only as a keyed hash, and raw click events are deleted after 90 days.
 
 ## Test results

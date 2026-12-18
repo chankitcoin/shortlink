@@ -31,12 +31,16 @@ const register = (e: string) =>
   post(`${A}/register`, { email: e, password: PASSWORD, name: 'x', captchaToken: CAPTCHA_OK });
 const login = (e: string, password: string, extra: object = {}, ip?: string) =>
   post(`${A}/login`, { email: e, password, ...extra }, ip);
-const refresh = (cookie: string, ip = nextIp()) =>
-  t.http
-    .post(`${A}/refresh`)
-    .set('X-Forwarded-For', ip)
-    .set('Cookie', `refresh_token=${cookie}`)
-    .send();
+const withCookie =
+  (path: string) =>
+  (cookie: string, ip = nextIp()) =>
+    t.http
+      .post(`${A}/${path}`)
+      .set('X-Forwarded-For', ip)
+      .set('Cookie', `refresh_token=${cookie}`)
+      .send();
+const refresh = withCookie('refresh');
+const logout = withCookie('logout');
 const isVerified = async (e: string) =>
   (await t.db.m.User.findOne({ email: e }).lean())?.emailVerified;
 
@@ -223,6 +227,28 @@ describe('one office behind one IP (SEC-RL-07)', () => {
     for (let i = 0; i < 120; i += 1) codes.push((await refresh('x', ip)).status);
     expect(codes.filter((c) => c === 401)).toHaveLength(119);
     expect(codes.at(-1)).toBe(429);
+  });
+
+  it('logins of others do not block a logout; the session really ends', async () => {
+    const e = email('kiosk');
+    await register(e);
+    const ip = nextIp();
+    const cookie = refreshCookie(await login(e, PASSWORD))!;
+    for (let i = 0; i < 10; i += 1) await login(email('colleague'), 'wrong', {}, ip);
+    expect((await login(e, PASSWORD, {}, ip)).status).toBe(429);
+
+    expect((await logout(cookie, ip)).status).toBe(204);
+    expect((await refresh(cookie)).status).toBe(401);
+  });
+
+  it('logout shares the 120/min limit with refresh', async () => {
+    const ip = nextIp();
+    for (let i = 0; i < 60; i += 1) expect((await refresh('x', ip)).status).toBe(401);
+    for (let i = 0; i < 60; i += 1) expect((await logout('x', ip)).status).toBe(204);
+    const res = await logout('x', ip);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect((await refresh('x', ip)).status).toBe(429);
   });
 });
 
