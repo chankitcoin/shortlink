@@ -78,3 +78,12 @@ Options for the owner: block direct access to the API (e.g. Render private netwo
 
 - Staging numbers are not measured. Load numbers in `docs/LOAD-TEST.md` are local only.
 - Mail provider is not chosen. `MAIL_PROVIDER=console` only logs emails (nobody receives them): staging without real users. Real mail = `smtp` plus the five `SMTP_*` values from a provider the owner approves (limits: `docs/PRICING.md`; the API also limits mail to 5 per hour per address).
+
+## Build notes (checked by simulating Render and Vercel builds)
+
+- Render builds with `NODE_ENV=production`, which makes a plain `npm ci` skip devDependencies, so `tsc` is missing
+  (exit 127). `render.yaml` therefore uses `npm ci --include=dev`. Vercel's `installCommand` does the same.
+- `REDISMS_DISABLE_POSTINSTALL=1` and `MONGOMS_DISABLE_POSTINSTALL=1` stop the test-only memory servers from
+  compiling Redis or downloading MongoDB during install (install went from minutes to about 30 s).
+- Checked in a clean `git archive` copy: install, API build, boot with production settings and `/api/v1/health`
+  answers 200; the web build command from `vercel.json` also passes. Not tried on the real platforms.
