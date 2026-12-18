@@ -8,15 +8,19 @@
  * - A second port on 127.0.0.1 is not part of the app. It serves the mailbox to the tests
  *   (GET /mail/last?to=&kind= → { token, link }) and a fake destination page (GET /landing)
  *   that the browser reaches for http://dest.e2e.test via --host-resolver-rules.
+ *   POST /safe-browsing?state=up|down|unsafe sets the fake Safe Browsing answer for dest.e2e.test;
+ *   POST /safety-recheck runs the real re-check job once (flagged → ok or blocked).
  *
  * Run: npx ts-node --transpile-only test/e2e-server/server.ts (from apps/api)
  */
 import http from 'node:http';
+import { LinkSafetyRecheckService } from '../../src/links/link-safety-recheck.service';
 import { startApi } from '../api/harness';
 
 const API_PORT = Number(process.env.E2E_API_PORT ?? 4100);
 const MAIL_PORT = Number(process.env.E2E_MAIL_PORT ?? 4101);
 const WEB_URL = process.env.E2E_WEB_URL ?? 'http://127.0.0.1:3101';
+const DEST_HOST = 'dest.e2e.test';
 export const E2E_CAPTCHA_TOKEN = 'e2e-captcha-token';
 
 async function main() {
@@ -36,6 +40,24 @@ async function main() {
     if (req.method === 'GET' && url.pathname === '/landing') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end('<!doctype html><title>dest</title><h1>dest-e2e-landing</h1>');
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/safe-browsing') {
+      const state = url.searchParams.get('state');
+      ctx.safeBrowsing.down = state === 'down';
+      if (state === 'unsafe') ctx.safeBrowsing.unsafeHosts.add(DEST_HOST);
+      else ctx.safeBrowsing.unsafeHosts.delete(DEST_HOST);
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/safety-recheck') {
+      ctx.app
+        .get(LinkSafetyRecheckService, { strict: false })
+        .run()
+        .then(
+          (r) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(r)),
+          (err: Error) => res.writeHead(500).end(err.message),
+        );
       return;
     }
     if (req.method !== 'GET' || url.pathname !== '/mail/last') {
