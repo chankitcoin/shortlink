@@ -99,9 +99,15 @@ export function DailyChart({
           </table>
         </div>
       ) : (
+        // The wrapper is a named image and the table is the keyboard way in, so the svg itself must
+        // not be a nameless Tab stop (accessibilityLayer).
         <div role="img" aria-label={seriesSummary(series)} className="h-56 w-full sm:h-64">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={series} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
+            <BarChart
+              data={series}
+              margin={{ top: 12, right: 8, bottom: 0, left: 0 }}
+              accessibilityLayer={false}
+            >
               <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
               <XAxis
                 dataKey="date"

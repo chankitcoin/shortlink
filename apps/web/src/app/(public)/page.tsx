@@ -15,7 +15,7 @@ export default function LandingPage() {
     <div className="space-y-10">
       <AccountDeletedNotice />
       <section className="space-y-4 text-center">
-        <h1 className="text-3xl leading-snug font-semibold sm:text-4xl">
+        <h1 className="text-3xl leading-snug font-semibold text-balance sm:text-4xl">
           ย่อลิงก์ให้สั้น <span className="text-accent-text">ติดตามได้ทุกคลิก</span>
         </h1>
         <p className="mx-auto max-w-xl text-muted-foreground">
