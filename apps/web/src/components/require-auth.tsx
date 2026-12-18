@@ -21,6 +21,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (status === 'anonymous') router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     else if (status === 'signed-out') router.replace('/login');
+    else if (status === 'deleted') router.replace('/');
   }, [status, router, pathname]);
 
   if (status !== 'authenticated') {

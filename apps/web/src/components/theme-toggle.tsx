@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
-import { Monitor, Moon, Sun, SunMoon } from 'lucide-react';
+import { SunMoon } from 'lucide-react';
+import { THEME_OPTIONS as options } from '@/components/theme-options';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -12,12 +13,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-
-const options = [
-  { value: 'system', label: 'ตามระบบ', Icon: Monitor },
-  { value: 'light', label: 'สว่าง', Icon: Sun },
-  { value: 'dark', label: 'มืด', Icon: Moon },
-] as const;
 
 /** Theme picker: system (default) / light / dark. next-themes stores the choice in localStorage. */
 export function ThemeToggle() {

@@ -8,5 +8,3 @@ export function FormError({ message }: { message: string | null }) {
     </Alert>
   );
 }
-
-export const PENDING_EMAIL_KEY = 'shortlink:pending-verify-email';

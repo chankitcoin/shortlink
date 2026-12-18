@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { ComingSoon } from '@/components/coming-soon';
+import { SettingsView } from '@/features/settings/settings-view';
 
 export const metadata: Metadata = { title: 'ตั้งค่า' };
 
 export default function SettingsPage() {
-  return <ComingSoon title="ตั้งค่า" text="ข้อมูลบัญชีและการลบบัญชีจะมาในระยะถัดไป" />;
+  return <SettingsView />;
 }
