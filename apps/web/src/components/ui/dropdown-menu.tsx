@@ -28,7 +28,7 @@ export const DropdownMenuContent = React.forwardRef<
 DropdownMenuContent.displayName = 'DropdownMenuContent';
 
 const itemClass =
-  'relative flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-base outline-none select-none data-[highlighted]:bg-secondary [&_svg]:size-4';
+  'relative flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-base select-none focus-visible:-outline-offset-3 data-[highlighted]:bg-secondary [&_svg]:size-4';
 
 export const DropdownMenuItem = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Item>,
