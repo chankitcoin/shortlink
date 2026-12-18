@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiError } from '@/lib/api/client';
 import { linksApi, type Link } from '@/lib/api/links';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 
 type Format = 'png' | 'svg';
 
@@ -44,15 +44,17 @@ export function useQrImage(id: string | null) {
 
 function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
   const [busy, setBusy] = useState<Format | null>(null);
-  const [error, setError] = useState<{ format: Format; message: string } | null>(null);
+  const [pressed, setPressed] = useState<Format | null>(null);
+  const [error, setError] = useState<string | null>(null);
   // Both buttons are disabled while one downloads: go back to the one that was pressed.
-  const retryRefs = {
-    png: useRetryFocus(error?.format === 'png' && busy === null),
-    svg: useRetryFocus(error?.format === 'svg' && busy === null),
+  const buttonRefs = {
+    png: useReturnFocus(pressed === 'png' && busy === null),
+    svg: useReturnFocus(pressed === 'svg' && busy === null),
   };
 
   const download = async (format: Format) => {
     setBusy(format);
+    setPressed(format);
     setError(null);
     try {
       const blob = await linksApi.qr(link.id, format);
@@ -65,10 +67,7 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      setError({
-        format,
-        message: e instanceof ApiError ? e.messageTh : 'ดาวน์โหลดไม่สำเร็จ',
-      });
+      setError(e instanceof ApiError ? e.messageTh : 'ดาวน์โหลดไม่สำเร็จ');
     } finally {
       setBusy(null);
     }
@@ -80,7 +79,7 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
         {(['png', 'svg'] as const).map((format) => (
           <Button
             key={format}
-            ref={retryRefs[format]}
+            ref={buttonRefs[format]}
             variant="secondary"
             onClick={() => download(format)}
             disabled={busy !== null}
@@ -91,7 +90,7 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
           </Button>
         ))}
       </div>
-      {error && <Alert variant="error">{error.message}</Alert>}
+      {error && <Alert variant="error">{error}</Alert>}
     </div>
   );
 }
@@ -102,17 +101,49 @@ function QrDownloadButtons({ link }: { link: Pick<Link, 'id' | 'code'> }) {
  */
 export function QrPanel({ link }: { link: Pick<Link, 'id' | 'code'> }) {
   const qr = useQrImage(link.id);
-  if (qr.error) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // "ลองใหม่" disappears while loading, so the panel holds the focus until there is a button again:
+  // "ลองใหม่" after another failure, the PNG download after a success.
+  const retry = () => {
+    panelRef.current?.focus();
+    qr.retry();
+  };
+  useEffect(() => {
+    if ((qr.url || qr.error) && document.activeElement === panelRef.current) {
+      panelRef.current?.querySelector('button')?.focus();
+    }
+  }, [qr.url, qr.error]);
+
+  return (
+    <div ref={panelRef} tabIndex={-1} role="group" aria-label="QR Code">
+      <QrPanelBody link={link} url={qr.url} error={qr.error} onRetry={retry} />
+    </div>
+  );
+}
+
+function QrPanelBody({
+  link,
+  url,
+  error,
+  onRetry,
+}: {
+  link: Pick<Link, 'id' | 'code'>;
+  url?: string;
+  error?: string;
+  onRetry: () => void;
+}) {
+  if (error) {
     return (
       <div className="space-y-2" data-testid="qr-error">
-        <Alert variant="error">{qr.error}</Alert>
-        <Button variant="secondary" size="sm" onClick={qr.retry}>
+        <Alert variant="error">{error}</Alert>
+        <Button variant="secondary" size="sm" onClick={onRetry}>
           ลองใหม่
         </Button>
       </div>
     );
   }
-  if (!qr.url) {
+  if (!url) {
     return (
       <div role="status">
         <Skeleton className="mx-auto size-48" />
@@ -123,7 +154,7 @@ export function QrPanel({ link }: { link: Pick<Link, 'id' | 'code'> }) {
   return (
     <div className="space-y-4">
       <img
-        src={qr.url}
+        src={url}
         alt={`QR Code ของลิงก์ ${link.code}`}
         width={192}
         height={192}

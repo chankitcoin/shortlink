@@ -16,7 +16,7 @@ import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { PENDING_EMAIL_KEY } from '@/lib/auth/pending-email';
 import { passwordLockedTh } from '@/lib/errors';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { emailOnlySchema, verifySchema, type EmailOnlyInput, type VerifyInput } from './schemas';
@@ -33,7 +33,7 @@ export function VerifyEmailView() {
   const [failure, setFailure] = useState<string | null>(null);
   const [pendingEmail, setPendingEmail] = useState('');
   // A refused link removes the form that had the focus: go on to the next step.
-  const resendRef = useRetryFocus(state === 'failed');
+  const resendRef = useReturnFocus(state === 'failed');
 
   useEffect(() => {
     setPendingEmail(sessionStorage.getItem(PENDING_EMAIL_KEY) ?? '');
@@ -125,7 +125,7 @@ function ConfirmForm({
     resolver: zodResolver(verifySchema),
     defaultValues: { password: '' },
   });
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   const onSubmit = handleSubmit(async ({ password }) => {
     setError(null);
@@ -191,7 +191,7 @@ function ResendForm({
     resolver: zodResolver(emailOnlySchema),
     values: { email: defaultEmail },
   });
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   if (sent) {
     return (

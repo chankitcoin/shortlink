@@ -15,7 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { FormError } from '@/features/auth/form-error';
 import { linksApi, type Link } from '@/lib/api/links';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 import { AliasPreview } from './alias-preview';
 import { applyLinkError } from './link-error';
 import {
@@ -50,7 +50,7 @@ export function CreateLinkDialog({
     setError: setFieldError,
     formState: { errors, isSubmitting },
   } = form;
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   useEffect(() => {
     if (dialog.open) {
@@ -139,7 +139,7 @@ export function EditLinkDialog({
     resolver: zodResolver(editLinkSchema),
     defaultValues: { originalUrl: '', title: '' },
   });
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   useEffect(() => {
     if (dialog.open && link) {

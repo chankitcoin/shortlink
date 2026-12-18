@@ -12,7 +12,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { authApi } from '@/lib/api/auth';
 import { ApiError, setAccessToken } from '@/lib/api/client';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { resetSchema, type ResetInput } from './schemas';
@@ -30,7 +30,7 @@ export function ResetForm() {
     resolver: zodResolver(resetSchema),
     defaultValues: { newPassword: '', confirmPassword: '' },
   });
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   if (!token) {
     return (

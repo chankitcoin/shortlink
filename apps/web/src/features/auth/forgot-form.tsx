@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
 import { emailOnlySchema, type EmailOnlyInput } from './schemas';
@@ -29,7 +29,7 @@ export function ForgotForm() {
     resolver: zodResolver(emailOnlySchema),
     defaultValues: { email: '' },
   });
-  const retryRef = useRetryFocus(error !== null && !isSubmitting);
+  const retryRef = useReturnFocus(error !== null && !isSubmitting);
 
   const onSubmit = handleSubmit(async ({ email }) => {
     setError(null);

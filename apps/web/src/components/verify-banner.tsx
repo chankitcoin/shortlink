@@ -7,14 +7,14 @@ import { Captcha } from '@/components/captcha';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/auth-provider';
-import { useRetryFocus } from '@/lib/use-retry-focus';
+import { useReturnFocus } from '@/lib/use-return-focus';
 
 /** Shown to signed-in users whose email is not verified yet (ARCHITECTURE §9.2). */
 export function VerifyBanner() {
   const { user } = useAuth();
   const [step, setStep] = useState<'idle' | 'captcha' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const retryRef = useRetryFocus(error !== null);
+  const retryRef = useReturnFocus(error !== null);
 
   if (!user || user.emailVerified) return null;
 
