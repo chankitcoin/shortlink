@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 /**
  * Every field is checked with IsString first, so an object such as {"$ne": null} is a
@@ -60,13 +60,26 @@ export class LoginDto {
   @IsNotEmpty()
   @MaxLength(PASSWORD_MAX)
   password!: string;
+
+  /** Only looked at after CAPTCHA_REQUIRED. May be left out, but null is refused. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2048)
+  captchaToken?: string;
 }
 
-export class TokenDto {
+export class VerifyEmailDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(256)
   token!: string;
+
+  /** The password chosen at sign-up: the link alone must not verify a stranger's account. */
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(PASSWORD_MAX)
+  password!: string;
 }
 
 export class ResetPasswordDto {

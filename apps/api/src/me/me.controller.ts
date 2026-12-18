@@ -34,7 +34,7 @@ export class MeController {
     @Body() dto: PasswordDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    if (!(await this.auth.checkPassword(user.id, dto.password))) {
+    if (!(await this.auth.checkPassword(user.id, dto.password, 'delete'))) {
       throw new ApiError('INVALID_CREDENTIALS', 'Wrong password', { status: 403 });
     }
     await this.deletion.deleteAccount(user.id);

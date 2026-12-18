@@ -1,4 +1,4 @@
-import { captchaSolved, expect, login, test } from '../e2e/fixtures';
+import { captchaSolved, confirmEmail, expect, login, test } from '../e2e/fixtures';
 import {
   createLinkInUi,
   mailLink,
@@ -55,6 +55,7 @@ test('E2E-02 unverified user: banner, resend, no links until verified', async ({
 
   await test.step('after verifying, the banner is gone and a link can be created', async () => {
     await page.goto(newMail);
+    await confirmEmail(page, user.password);
     await expect(page.getByRole('heading', { name: 'ยืนยันอีเมลสำเร็จ' })).toBeVisible();
     const alias = newAlias('verified');
     const dialog = await createLinkInUi(page, { url: DEST, alias });
@@ -224,4 +225,25 @@ test('E2E-09 delete the account: signed out, login fails, old links are 404', as
     await expect(page.getByRole('main').getByRole('alert')).toContainText('อีเมลหรือรหัสผ่านไม่ถูกต้อง');
     await expect(page).toHaveURL(/\/login/);
   });
+});
+
+test('SEC-BF-05 one account guessed from many IPs: the owner solves a captcha and gets in', async ({
+  page,
+  request,
+}) => {
+  const user = await verifiedUser(request, 'guessed');
+  for (let i = 1; i <= 10; i++) {
+    const res = await request.post('/api/v1/auth/login', {
+      headers: { 'X-Forwarded-For': `203.0.113.${i}` },
+      data: { email: user.email, password: 'a-wrong-guess' },
+    });
+    expect(res.status(), await res.text()).toBe(401);
+  }
+
+  await page.goto('/login');
+  await login(page, user);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('กรุณายืนยันว่าไม่ใช่บอท');
+  await captchaSolved(page);
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
+  await expect(page).toHaveURL(/\/app$/);
 });

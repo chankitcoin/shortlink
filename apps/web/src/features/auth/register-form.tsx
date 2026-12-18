@@ -69,7 +69,7 @@ export function RegisterForm() {
         >
           <PasswordInput autoComplete="new-password" {...register('password')} />
         </FormField>
-        <Captcha key={captchaKey} onToken={setCaptchaToken} />
+        <Captcha key={captchaKey} action="register" onToken={setCaptchaToken} />
         <FormError message={error} />
         {/* New tab, so the form is not lost. */}
         <div className="text-sm text-muted-foreground">

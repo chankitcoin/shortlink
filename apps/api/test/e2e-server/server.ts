@@ -4,7 +4,8 @@
  * - Same app and fakes as the API contract tests (test/api/harness.ts): private
  *   mongodb-memory-server, redis-memory-server (CI: the workflow's Redis), fake captcha, DNS,
  *   Safe Browsing and an in-memory mailbox. Nothing calls Cloudflare, Google or a real mailbox.
- * - The browser stub of Turnstile sends E2E_CAPTCHA_TOKEN; only that token passes.
+ * - The browser stub of Turnstile sends `${E2E_CAPTCHA_TOKEN}.${action}`; only a token made for the
+ *   form's own action passes, like the real verifier.
  * - A second port on 127.0.0.1 is not part of the app. It serves the mailbox to the tests
  *   (GET /mail/last?to=&kind= → { token, link }) and a fake destination page (GET /landing)
  *   that the browser reaches for http://dest.e2e.test via --host-resolver-rules.
@@ -30,9 +31,9 @@ async function main() {
     // The browser talks to the API through Next's /api/v1 rewrite, so both are the web origin.
     env: { APP_URL: WEB_URL, API_URL: WEB_URL, CLICK_FLUSH_MS: '50', TRUST_PROXY: 'loopback' },
   });
-  ctx.captcha.verify = async (token: string) => {
+  ctx.captcha.verify = async (token: string, _ip: string, action: string) => {
     ctx.captcha.calls.push(token);
-    return token === E2E_CAPTCHA_TOKEN;
+    return token === `${E2E_CAPTCHA_TOKEN}.${action}`;
   };
   await ctx.app.listen(API_PORT, '127.0.0.1');
 

@@ -15,6 +15,12 @@ export const APP_CONFIG = Symbol('APP_CONFIG');
 export const TURNSTILE_TEST_SECRET_PASS = '1x0000000000000000000000000000000AA';
 /** Cloudflare's public "always fails" Turnstile test secret. */
 export const TURNSTILE_TEST_SECRET_FAIL = '2x0000000000000000000000000000000AA';
+/** All of Cloudflare's public test secrets; the last one always answers "token already spent". */
+export const TURNSTILE_TEST_SECRETS: readonly string[] = [
+  TURNSTILE_TEST_SECRET_PASS,
+  TURNSTILE_TEST_SECRET_FAIL,
+  '3x0000000000000000000000000000000AA',
+];
 
 export interface AppConfig {
   nodeEnv: string;
@@ -109,10 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const turnstileSecret = env.TURNSTILE_SECRET || (isProduction ? '' : TURNSTILE_TEST_SECRET_PASS);
   if (!turnstileSecret) throw new ConfigError('TURNSTILE_SECRET must be set in production');
-  if (
-    isProduction &&
-    [TURNSTILE_TEST_SECRET_PASS, TURNSTILE_TEST_SECRET_FAIL].includes(turnstileSecret)
-  ) {
+  if (isProduction && TURNSTILE_TEST_SECRETS.includes(turnstileSecret)) {
     throw new ConfigError(
       'TURNSTILE_SECRET is a Cloudflare test key; refusing to start in production',
     );

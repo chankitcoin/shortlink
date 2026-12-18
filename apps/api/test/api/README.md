@@ -13,7 +13,7 @@ are detected in `src/`. Set `API_TEST_FEATURES=all` to run them anyway.
 | `AppModule.forRoot`  | `src/app.module.ts`; config from `loadConfig(env)` (`src/config/app-config.ts`)                    |
 | `configureApp`       | `src/app.setup.ts`: prefix `api/v1`, helmet, CORS, cookies, pipes, filter (shared with `main.ts`)  |
 | `MailService`        | `src/mail/mail.service.ts`, `send({to, subject, text, kind})`; mails contain a link with `?token=` |
-| `CaptchaVerifier`    | `src/captcha/captcha.ts`, `verify(token, ip): Promise<boolean>`                                    |
+| `CaptchaVerifier`    | `src/captcha/captcha.ts`, `verify(token, ip, action): Promise<boolean>`                            |
 | `SafeBrowsingClient` | `src/links/url-safety/safe-browsing.ts`, `check(url)` → `'safe' \| 'unsafe' \| 'unavailable'`      |
 | `DnsResolver`        | `src/links/url-safety/dns-resolver.ts`, `resolve(host): Promise<string[]>`                         |
 | `URL_BLOCKLIST`      | env of the app; tests set `bad.test`, `xn--bcher-kva.test` (`BLOCKLIST` in `harness.ts`)           |

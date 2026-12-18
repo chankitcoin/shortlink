@@ -14,6 +14,7 @@ import { Test } from '@nestjs/testing';
 import mongoose, { Connection } from 'mongoose';
 import request from 'supertest';
 import { ERROR_CODES } from '@shortlink/shared';
+import type { CaptchaVerifier } from '../../src/captcha/captcha';
 import { Infra, InfraOptions, redisCmd, startInfra } from './infra';
 
 const SRC = path.resolve(__dirname, '../../src');
@@ -101,10 +102,10 @@ export class FakeMail {
 /** Replaces the Turnstile verifier. */
 export class FakeCaptcha {
   calls: string[] = [];
-  async verify(token: string): Promise<boolean> {
+  verify: CaptchaVerifier['verify'] = async (token) => {
     this.calls.push(token);
     return token === CAPTCHA_OK;
-  }
+  };
 }
 
 /** Replaces the Google Safe Browsing client. */
@@ -352,7 +353,7 @@ export async function createUser(
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
   if (opts.verified !== false) {
     const token = ctx.mail.lastToken(email, /^verify-email/);
-    const v = await ctx.http.post(api('/auth/verify-email')).send({ token });
+    const v = await ctx.http.post(api('/auth/verify-email')).send({ token, password });
     if (v.status !== 204) throw new Error(`verify failed: ${v.status} ${v.text}`);
   }
   const res = await login(ctx, email, password);

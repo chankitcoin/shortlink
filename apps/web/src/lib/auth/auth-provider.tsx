@@ -16,7 +16,7 @@ interface AuthContextValue {
   user: User | null;
   /** Restore the session from the refresh cookie (once). Resolves to the user or null. */
   ensureSession: () => Promise<User | null>;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string, captchaToken?: string) => Promise<User>;
   logout: () => Promise<void>;
   /** Rejects (session kept) when the password is wrong or the API fails. */
   deleteAccount: (password: string) => Promise<void>;
@@ -62,8 +62,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, setUser]);
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      const loggedIn = await authApi.login({ email, password });
+    async (email: string, password: string, captchaToken?: string) => {
+      const loggedIn = await authApi.login({ email, password, captchaToken });
       setUser(loggedIn);
       return loggedIn;
     },

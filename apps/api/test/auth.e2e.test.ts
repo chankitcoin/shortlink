@@ -124,15 +124,31 @@ describe('verify email (API-VER)', () => {
     const token = tokenFromMail(t.mail, e, 'verify-email');
     const stored = await t.db.m.EmailVerification.find().lean();
     expect(JSON.stringify(stored)).not.toContain(token);
-    expect((await post(`${A}/verify-email`, { token })).status).toBe(204);
+    expect((await post(`${A}/verify-email`, { token, password: PASSWORD })).status).toBe(204);
     expect((await t.db.m.User.findOne({ email: e }).lean())?.emailVerified).toBe(true);
-    expectError(await post(`${A}/verify-email`, { token }), 400, 'TOKEN_INVALID');
+    expectError(
+      await post(`${A}/verify-email`, { token, password: PASSWORD }),
+      400,
+      'TOKEN_INVALID',
+    );
   });
 
   it('wrong, malformed, object and expired tokens', async () => {
-    expectError(await post(`${A}/verify-email`, { token: 'x'.repeat(43) }), 400, 'TOKEN_INVALID');
-    expectError(await post(`${A}/verify-email`, { token: 'short' }), 400, 'TOKEN_INVALID');
-    expectError(await post(`${A}/verify-email`, { token: { $gt: '' } }), 400, 'VALIDATION_ERROR');
+    expectError(
+      await post(`${A}/verify-email`, { token: 'x'.repeat(43), password: PASSWORD }),
+      400,
+      'TOKEN_INVALID',
+    );
+    expectError(
+      await post(`${A}/verify-email`, { token: 'short', password: PASSWORD }),
+      400,
+      'TOKEN_INVALID',
+    );
+    expectError(
+      await post(`${A}/verify-email`, { token: { $gt: '' }, password: PASSWORD }),
+      400,
+      'VALIDATION_ERROR',
+    );
     const e = email('exp');
     await register(e);
     const token = tokenFromMail(t.mail, e, 'verify-email');
@@ -140,7 +156,11 @@ describe('verify email (API-VER)', () => {
       {},
       { $set: { expiresAt: new Date(Date.now() - 1000) } },
     );
-    expectError(await post(`${A}/verify-email`, { token }), 400, 'TOKEN_EXPIRED');
+    expectError(
+      await post(`${A}/verify-email`, { token, password: PASSWORD }),
+      400,
+      'TOKEN_EXPIRED',
+    );
   });
 
   it('resend answers 204 for existing, unknown and verified emails; only an unverified one gets mail', async () => {
@@ -158,7 +178,11 @@ describe('verify email (API-VER)', () => {
     }
     expect(t.mail.sent.map((m) => m.to)).toEqual([pending]);
     // The new mail replaces the old link.
-    expectError(await post(`${A}/verify-email`, { token: old }), 400, 'TOKEN_INVALID');
+    expectError(
+      await post(`${A}/verify-email`, { token: old, password: PASSWORD }),
+      400,
+      'TOKEN_INVALID',
+    );
     expectError(
       await post(`${A}/resend-verification`, { email: pending, captchaToken: 'no' }),
       403,

@@ -48,8 +48,15 @@ about 3,800 clicks over the last 30 days, matching `links.clickCount` and `linkD
 - Verify/reset tokens: 256-bit, stored as SHA-256, single use; a new mail makes the previous link invalid.
   Unknown/used → `TOKEN_INVALID`, past lifetime → `TOKEN_EXPIRED`. Resetting the password revokes every session and
   marks the email verified (the user proved the mailbox).
+- `POST /auth/verify-email` needs the mailed token **and** the sign-up password, so nobody gets a verified account by
+  signing up with someone else's address. Wrong password → `403 INVALID_CREDENTIALS`, the link stays valid; 5 wrong in
+  15 min per account → `423`. The real owner of the mailbox uses "forgot password".
 - Login lock: 5 wrong passwords per email+IP in 15 min → `423 ACCOUNT_LOCKED` (unknown emails lock the same way).
-- Rate limits in Redis: auth endpoints 10/min/IP (`429` + `Retry-After`). Redis down → `503 SERVICE_UNAVAILABLE`.
+- After 10 failed logins for one email in 60 min, from all IPs together, login needs `captchaToken`
+  (`403 CAPTCHA_REQUIRED`) until one login succeeds. Not a lock, so nobody can keep the owner out.
+- Turnstile: the token must be solved on the host of `APP_URL` for the form's own action (`CAPTCHA_ACTIONS` in
+  `packages/shared`). Cloudflare's test secrets skip this check and are refused in production.
+- Rate limits in Redis: auth endpoints 10/min/IP, `/auth/refresh` 120/min/IP on its own (`429` + `Retry-After`). Redis down → `503 SERVICE_UNAVAILABLE`.
 - Guards for other modules: `JwtAuthGuard` (sets `req.user = { id, emailVerified }`, rejects tokens of deleted users),
   `EmailVerifiedGuard` (`403 EMAIL_NOT_VERIFIED`), `@CurrentUser()`.
 - `POST /me/delete`: moves every code to `retiredCodes`, drops `link:{code}` cache keys, then deletes links, clicks,

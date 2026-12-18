@@ -81,6 +81,8 @@ tag vX.Y.Z (or manual approval) -> 🔒 PRODUCTION
 - [ ] HTTPS only, HSTS, CSP from Helmet verified on the real domain
 - [ ] Rate limits verified behind the proxy (real IP, not the proxy IP)
 - [ ] Short-link redirects via the Next rewrite: `TRUST_PROXY` matches the hop count and the API logs the client IP from `X-Forwarded-For` (not the Next server IP)
+- [ ] Turnstile widget allows exactly the host of `APP_URL`: the API refuses tokens solved on any other host
+- [ ] Web and API released together: an old web build sends no Turnstile `action` and no password on verify-email
 - [ ] Turnstile real keys, mail provider approved, SPF/DKIM/DMARC records for the sender domain (🔒 DNS)
 - [ ] Atlas network access limited (M0 allows only IP allow-list; Render free has no fixed IP, so allow 0.0.0.0/0 with strong user and password, or use a paid fixed-IP tier) — **trade-off to decide**
 - [ ] GitHub secret scanning and Dependabot on; `npm audit` clean for high issues

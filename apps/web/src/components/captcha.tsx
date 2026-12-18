@@ -1,16 +1,19 @@
 'use client';
 
 import { Turnstile } from '@marsidev/react-turnstile';
+import type { CaptchaAction } from '@shortlink/shared';
 import { useTheme } from 'next-themes';
 import { TURNSTILE_SITE_KEY } from '@/lib/env';
 
 interface CaptchaProps {
+  /** The form it protects. The API refuses a token made for another form. */
+  action: CaptchaAction;
   onToken: (token: string | null) => void;
   id?: string;
 }
 
 /** Cloudflare Turnstile. Dev and tests use Cloudflare's public test sitekey (lib/env.ts). */
-export function Captcha({ onToken, id }: CaptchaProps) {
+export function Captcha({ action, onToken, id }: CaptchaProps) {
   const { resolvedTheme } = useTheme();
   if (!TURNSTILE_SITE_KEY) {
     return (
@@ -25,6 +28,7 @@ export function Captcha({ onToken, id }: CaptchaProps) {
         id={id}
         siteKey={TURNSTILE_SITE_KEY}
         options={{
+          action,
           theme: resolvedTheme === 'dark' ? 'dark' : 'light',
           language: 'th',
           size: 'flexible',

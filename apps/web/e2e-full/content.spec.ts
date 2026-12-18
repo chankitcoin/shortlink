@@ -45,11 +45,11 @@ test('SEC-XSS markup in names, titles, URLs and referrers is shown as text', asy
 }) => {
   const email = newEmail('xss');
   const reg = await request.post('/api/v1/auth/register', {
-    data: { email, password: PASSWORD, name: XSS, captchaToken: 'e2e-captcha-token' },
+    data: { email, password: PASSWORD, name: XSS, captchaToken: 'e2e-captcha-token.register' },
   });
   expect(reg.status(), await reg.text()).toBe(201);
   const token = new URL(await mailLink(request, email, 'verify-email')).searchParams.get('token');
-  await request.post('/api/v1/auth/verify-email', { data: { token } });
+  await request.post('/api/v1/auth/verify-email', { data: { token, password: PASSWORD } });
 
   const headers = bearer(await apiToken(request, { email, password: PASSWORD }));
   const alias = newAlias('xss').toLowerCase();

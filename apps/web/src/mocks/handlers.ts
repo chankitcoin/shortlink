@@ -60,8 +60,10 @@ export const handlers = [
     const error = tokenCheck(str(body.token));
     if (error) return error;
     const db = readDb();
-    const pending = db.users.find((u) => !u.emailVerified);
-    if (pending) pending.emailVerified = true;
+    // The mock's one token stands for every mailed link, so the password picks the account.
+    const pending = db.users.find((u) => !u.emailVerified && u.password === str(body.password));
+    if (!pending) return fail(403, 'INVALID_CREDENTIALS');
+    pending.emailVerified = true;
     writeDb(db);
     return new HttpResponse(null, { status: 204 });
   }),

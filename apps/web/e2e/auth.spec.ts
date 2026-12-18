@@ -1,4 +1,4 @@
-import { DEMO, UNVERIFIED, captchaSolved, expect, login, test } from './fixtures';
+import { DEMO, UNVERIFIED, captchaSolved, confirmEmail, expect, login, test } from './fixtures';
 
 test.describe('register', () => {
   test('signs up and lands on "check your inbox"', async ({ page }) => {
@@ -25,6 +25,7 @@ test.describe('register', () => {
 
   test('verifies the email from the link', async ({ page }) => {
     await page.goto('/auth/verify-email?token=valid-token');
+    await confirmEmail(page, UNVERIFIED.password);
     await expect(page.getByRole('heading', { name: 'ยืนยันอีเมลสำเร็จ' })).toBeVisible();
   });
 });

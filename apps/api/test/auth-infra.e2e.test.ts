@@ -23,6 +23,10 @@ describe('config guards (SEC-CAP-03)', () => {
       MAIL_PROVIDER: 'console',
       SAFE_BROWSING_API_KEY: 'test-key-not-real',
     };
+    // Cloudflare's third test secret ("already spent") is refused as well.
+    expect(() =>
+      loadConfig({ ...prod, TURNSTILE_SECRET: '3x0000000000000000000000000000000AA' }),
+    ).toThrow(ConfigError);
     expect(() => loadConfig({ ...prod, TURNSTILE_SECRET: TURNSTILE_TEST_SECRET_PASS })).toThrow(
       /test key/,
     );

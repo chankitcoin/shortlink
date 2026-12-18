@@ -41,4 +41,5 @@ npm run test:e2e -w @shortlink/web          # production build + MSW, light/dark
 # Screenshots of both themes: SCREENSHOT_DIR=/tmp/shots npx playwright test --project=shots
 ```
 
-Turnstile is stubbed in E2E (`e2e/fixtures.ts`), so tests need no network.
+Turnstile is stubbed in E2E (`e2e/fixtures.ts`), so tests need no network. The stub's token names the form's
+`action`, and the full-stack API accepts it only for that action.

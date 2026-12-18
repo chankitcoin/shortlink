@@ -1,4 +1,4 @@
-import { captchaSolved, expect, login, test } from '../e2e/fixtures';
+import { captchaSolved, confirmEmail, expect, login, test } from '../e2e/fixtures';
 import { PASSWORD, apiToken, bearer, mailLink, newEmail, ownClientIp } from './helpers';
 
 /**
@@ -31,6 +31,7 @@ test('E2E-FLOW-01 sign up → link → redirect → stats', async ({ page, reque
     const link = await mailLink(request, email, 'verify-email');
     expect(new URL(link).pathname).toBe('/auth/verify-email');
     await page.goto(link);
+    await confirmEmail(page, PASSWORD);
     await expect(page.getByRole('heading', { name: 'ยืนยันอีเมลสำเร็จ' })).toBeVisible();
   });
 

@@ -127,16 +127,20 @@ describeApi('Auth API', () => {
       const stored = await ctx.db.collection('emailVerifications').find({}).toArray();
       expect(JSON.stringify(stored)).not.toContain(token);
 
-      expect((await ctx.http.post(api('/auth/verify-email')).send({ token })).status).toBe(204);
+      expect(
+        (await ctx.http.post(api('/auth/verify-email')).send({ token, password: PASSWORD })).status,
+      ).toBe(204);
       const u = await ctx.db.collection('users').findOne({ email });
       expect(u?.emailVerified).toBe(true);
       expectError(
-        await ctx.http.post(api('/auth/verify-email')).send({ token }),
+        await ctx.http.post(api('/auth/verify-email')).send({ token, password: PASSWORD }),
         400,
         'TOKEN_INVALID',
       );
       expectError(
-        await ctx.http.post(api('/auth/verify-email')).send({ token: 'x'.repeat(43) }),
+        await ctx.http
+          .post(api('/auth/verify-email'))
+          .send({ token: 'x'.repeat(43), password: PASSWORD }),
         400,
         'TOKEN_INVALID',
       );
@@ -164,7 +168,7 @@ describeApi('Auth API', () => {
         .collection('emailVerifications')
         .updateMany({}, { $set: { expiresAt: new Date(Date.now() - 60_000) } });
       expectError(
-        await ctx.http.post(api('/auth/verify-email')).send({ token }),
+        await ctx.http.post(api('/auth/verify-email')).send({ token, password: PASSWORD }),
         400,
         'TOKEN_EXPIRED',
       );
