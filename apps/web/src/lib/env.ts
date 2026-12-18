@@ -1,7 +1,10 @@
 /** Public runtime settings. Only NEXT_PUBLIC_* values reach the browser. */
 
-/** Same-origin by default: Next rewrites /api/v1/* to the API (see next.config.ts). */
-export const API_BASE = (process.env.NEXT_PUBLIC_API_BASE ?? '/api/v1').replace(/\/$/, '');
+/**
+ * Same-origin by default: Next rewrites /api/v1/* to the API (see next.config.ts).
+ * `||`, not `??`: the env files set it to an empty value, which means "default" too.
+ */
+export const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || '/api/v1').replace(/\/$/, '');
 
 export const API_MOCKING = process.env.NEXT_PUBLIC_API_MOCKING === 'enabled';
 
