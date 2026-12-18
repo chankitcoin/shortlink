@@ -1,0 +1,45 @@
+name: Security scan
+# Separate from `ci` and `e2e` on purpose: not a required check, so a new advisory never blocks a
+# merge by itself. Uses no token and no secret; gitleaks is the pinned release binary, SHA-256 checked.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * 1' # new advisories appear without new commits
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # scans the whole history, not only the last commit
+      - name: Install gitleaks v8.30.1 (checksum verified)
+        run: |
+          set -euo pipefail
+          V=8.30.1
+          curl -fsSL -o /tmp/gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gl.tgz" | sha256sum -c -
+          mkdir -p /tmp/gl && tar -xzf /tmp/gl.tgz -C /tmp/gl
+      - name: Scan history for leaked secrets
+        run: /tmp/gl/gitleaks git --no-banner --redact --config .gitleaks.toml --exit-code 1 .
+
+  npm-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit production dependencies (high and critical fail the job)
+        run: npm audit --omit=dev --audit-level=high
