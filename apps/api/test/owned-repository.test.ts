@@ -69,7 +69,7 @@ describe('OwnedRepository: no cross-user access (IDOR)', () => {
     expect(await links.findById(bob, bobLink._id)).not.toBeNull();
   });
 
-  it('text search stays inside the owner', async () => {
+  it('search stays inside the owner', async () => {
     const res = await links.list(alice, { q: 'news', page: 1, limit: 20 });
     expect(res.items.map((l) => l.code)).toEqual(['alice-1']);
     expect(res.total).toBe(1);

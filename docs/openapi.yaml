@@ -353,12 +353,14 @@ paths:
       summary: List my links (deleted links are not listed)
       security: [{ bearerAuth: [] }]
       parameters:
-        - {
-            name: q,
-            in: query,
-            schema: { type: string, maxLength: 200 },
-            description: Full-text search in title and URL,
-          }
+        - name: q
+          in: query
+          description: >-
+            Search in code (alias), title and originalUrl. Ignores case, matches parts of words, and
+            takes every character literally (no wildcards). Words are split on white space and all of
+            them must match, each in any of the three fields. At most 20 different words, more is 400
+            VALIDATION_ERROR.
+          schema: { type: string, maxLength: 200 }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/LinkStatus' } }
         - name: isActive
           in: query

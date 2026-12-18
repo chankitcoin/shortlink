@@ -78,12 +78,13 @@ describeApi('NoSQL injection', () => {
   });
 
   it('SEC-NOSQL-06: catastrophic regex in q answers fast', async () => {
-    await mustCreateLink(ctx, alice, { title: 'a'.repeat(100) });
+    await mustCreateLink(ctx, alice, { title: 'a'.repeat(200) });
     const started = Date.now();
     const res = await ctx.http
       .get(api(`/links?q=${encodeURIComponent('(a+)+$')}`))
       .set(bearer(alice.accessToken));
-    expect([200, 400]).toContain(res.status);
+    expect(res.status).toBe(200);
+    expect(res.body.items).toEqual([]);
     expect(Date.now() - started).toBeLessThan(1000);
   });
 

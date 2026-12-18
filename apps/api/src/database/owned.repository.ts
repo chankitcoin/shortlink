@@ -17,7 +17,7 @@ export class OwnershipViolationError extends Error {
 }
 
 export interface FindOptions {
-  sort?: Record<string, SortOrder | { $meta: 'textScore' }>;
+  sort?: Record<string, SortOrder>;
   skip?: number;
   limit?: number;
   projection?: ProjectionType<unknown>;

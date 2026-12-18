@@ -3,11 +3,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, SortOrder, Types } from 'mongoose';
 import { normalizeCode } from '@shortlink/shared';
 import { OwnedRepository, OwnerId } from '../owned.repository';
-import { trusted } from '../mongoose.config';
+import { searchFilter } from '../search';
 import { systemScope } from '../owner-scope.plugin';
 import { Link, LinkStatus } from '../schemas/link.schema';
 
 export const LINK_SORTS = ['-createdAt', 'createdAt', '-clickCount', 'clickCount'] as const;
+const SEARCH_FIELDS = ['code', 'title', 'originalUrl'] as const;
 export type LinkSort = (typeof LINK_SORTS)[number];
 export type LinkRow = Link & { _id: Types.ObjectId };
 
@@ -19,7 +20,11 @@ export class LinksRepository extends OwnedRepository<Link> {
     super(model);
   }
 
-  /** Owner's links, optional full-text search, status and isActive filters. `_id` breaks ties so pages never overlap. */
+  /**
+   * Owner's links, optional search, status and isActive filters. `_id` breaks ties so pages never
+   * overlap. The search has no index of its own: it reads only this owner's links, which the
+   * { userId, deletedAt, createdAt } index selects first.
+   */
   async list(
     userId: OwnerId,
     opts: {
@@ -32,7 +37,8 @@ export class LinksRepository extends OwnedRepository<Link> {
     },
   ) {
     const filter: Record<string, unknown> = {};
-    if (opts.q) filter.$text = trusted({ $search: String(opts.q) });
+    const words = searchFilter(String(opts.q ?? ''), SEARCH_FIELDS);
+    if (words.length) filter.$and = words;
     if (opts.status) filter.status = String(opts.status);
     if (typeof opts.isActive === 'boolean') filter.isActive = opts.isActive;
     const sort = opts.sort ?? '-createdAt';
