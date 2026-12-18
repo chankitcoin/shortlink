@@ -13,7 +13,8 @@ shortlink/
   .github/workflows/ci.yml                                                                 (เจ็ท)
 ```
 - Node 22 LTS, TypeScript strict, ESLint + Prettier, Conventional Commits
-- Branch: `main` (ป้องกันไว้) ← PR จาก `feat/*`, `fix/*`, `chore/*`; ทุก PR ผ่าน CI และไผ่รีวิวก่อน merge
+- Branch: `main` ล็อกด้วย GitHub ruleset (id 29878180, ผู้ใช้ตั้ง 2026-12-18): ห้าม push ตรง, ห้าม force push, ห้ามลบ, ต้องผ่าน PR (approvals 0) และ status check `ci` + `e2e` ต้องเขียว ไม่มี bypass ใช้กับทุกบัญชีรวมถึง app OpenBotGit และ SSH key
+- ทุกงานทำบน `feat/*`, `fix/*`, `chore/*`, `docs/*`, `test/*` จาก main ล่าสุด → เปิด PR → CI เขียว → ไผ่รีวิวและรันทดสอบในเครื่อง → ไผ่ merge (rebase) ห้ามแก้ ruleset เอง ถ้ากฎทำให้ติดให้แจ้งไผ่
 
 ## 2) โดเมนและ URL
 | ส่วน | URL (production, ยังไม่ตั้งค่า DNS) |
@@ -113,4 +114,4 @@ Dev ใช้ Turnstile test keys และ mock Safe Browsing ได้
 4. Contract: 401 `INVALID_CREDENTIALS`, 423 `ACCOUNT_LOCKED`, 409 `ALIAS_TAKEN`, `sort` = `±createdAt | ±clickCount`, cookie `refresh_token`, `/health` → `status: ok|degraded` และแต่ละบริการ `up|down`, **ลบบัญชีเปลี่ยนจาก `DELETE /me` เป็น `POST /me/delete`** (body: password)
 5. คำสงวนเพิ่ม: auth, me, links, stats, docs, assets, public, about, terms, privacy, status, 404, 500 (หน้า error ของ Next ไม่ให้ชน rewrite `/:code`) | คำต้องห้ามเพิ่ม: macdev, www, mail, webmail, root, administrator, oauth, callback, payment, wallet
 6. รับการแก้ไฟล์ root ของบอส: เรียง workspaces ให้ `packages/*` ก่อน, api ใช้ Jest, เพิ่ม `SEED_PASSWORD` ใน .env.example
-7. ขั้นตอน merge ระหว่างที่เปิด PR ไม่ได้: dev push branch → ไผ่รีวิวและรัน lint/typecheck/build/test ในเครื่อง → ไผ่ merge แบบ fast-forward เข้า main → ตรวจว่า CI บน main ผ่าน
+7. ~~ขั้นตอน merge ระหว่างที่เปิด PR ไม่ได้ (ไผ่ merge แบบ fast-forward เข้า main)~~ ยกเลิกแล้ว ตั้งแต่ 2026-12-18 main รับเฉพาะ PR ตาม ruleset ใน §1
