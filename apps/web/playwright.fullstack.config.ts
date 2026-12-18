@@ -9,11 +9,34 @@ import { defineConfig, devices } from '@playwright/test';
 const webPort = Number(process.env.E2E_FULL_WEB_PORT ?? 3101);
 const apiPort = Number(process.env.E2E_API_PORT ?? 4100);
 const mailPort = Number(process.env.E2E_MAIL_PORT ?? 4101);
-const webUrl = `http://127.0.0.1:${webPort}`;
+const httpUrl = `http://127.0.0.1:${webPort}`;
+// E2E_HTTPS=1 puts a local HTTPS proxy in front of the web (needed by WebKit, see tls-proxy.mjs).
+const tlsPort = process.env.E2E_HTTPS === '1' ? Number(process.env.E2E_TLS_PORT ?? 3102) : null;
+const webUrl = tlsPort ? `https://127.0.0.1:${tlsPort}` : httpUrl;
 const channel = process.env.PW_CHANNEL || undefined;
 
 process.env.E2E_MAIL_URL = `http://127.0.0.1:${mailPort}`;
 process.env.E2E_API_URL = `http://127.0.0.1:${apiPort}`;
+
+/**
+ * E2E_BROWSERS=firefox,webkit adds those browsers (see .github/workflows/browsers.yml). They have no
+ * --host-resolver-rules, so everything except the app itself goes to the E2E server as a proxy:
+ * it answers for dest.e2e.test, and no request can reach the internet.
+ */
+const otherBrowsers = (process.env.E2E_BROWSERS ?? '')
+  .split(',')
+  .map((b) => b.trim())
+  .filter(Boolean)
+  .map((name) => {
+    if (name !== 'firefox' && name !== 'webkit') throw new Error(`E2E_BROWSERS: unknown ${name}`);
+    return {
+      name,
+      use: {
+        ...devices[name === 'firefox' ? 'Desktop Firefox' : 'Desktop Safari'],
+        proxy: { server: `http://127.0.0.1:${mailPort}`, bypass: '127.0.0.1' },
+      },
+    };
+  });
 
 export default defineConfig({
   testDir: './e2e-full',
@@ -26,11 +49,13 @@ export default defineConfig({
   outputDir: 'test-results/fullstack',
   use: {
     baseURL: webUrl,
+    ignoreHTTPSErrors: tlsPort !== null, // a throw-away self-signed certificate
     trace: 'retain-on-failure',
     locale: 'th-TH',
     timezoneId: 'Asia/Bangkok',
   },
   projects: [
+    ...otherBrowsers,
     {
       name: 'fullstack',
       use: {
@@ -58,7 +83,7 @@ export default defineConfig({
     },
     {
       command: `npx next build && npx next start -p ${webPort} -H 127.0.0.1`,
-      url: `${webUrl}/login`,
+      url: `${httpUrl}/login`,
       timeout: 300_000,
       reuseExistingServer: false,
       env: {
@@ -68,5 +93,15 @@ export default defineConfig({
         NEXT_DIST_DIR: '.next-e2e-full',
       },
     },
+    ...(tlsPort
+      ? [
+          {
+            command: 'node e2e-full/tls-proxy.mjs',
+            port: tlsPort,
+            reuseExistingServer: false,
+            env: { TLS_PORT: String(tlsPort), TARGET_PORT: String(webPort) },
+          },
+        ]
+      : []),
   ],
 });

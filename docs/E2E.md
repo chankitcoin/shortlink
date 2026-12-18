@@ -21,4 +21,6 @@ For the frontend (mind):
 - **Link destinations:** `http://dest.e2e.test/...` is mapped by Chromium to a local page, so no test reaches the internet.
 - **Client IP:** auth endpoints allow 10 requests/min per IP, so each test sends its own `X-Forwarded-For` (198.18.0.0/15); the E2E server trusts loopback as a proxy.
 - **Safe Browsing:** the mailbox port also has test-only switches: `POST /safe-browsing?state=up|down|unsafe` (answer for `dest.e2e.test`) and `POST /safety-recheck` (runs the real re-check job once). They exist only in the E2E server, never in the app.
-- **Specs:** `flow` (E2E-FLOW-01 = E2E-01 + E2E-05), `account` (E2E-02, 03, 07, 08), `links` (E2E-04, 04b, 06), `session-tabs` (E2E-11, 11b).
+- **Accessibility:** `a11y.spec.ts` runs axe (WCAG A/AA) on every page, dialog and redirect page in Light/Dark x desktop/mobile. Serious and critical violations fail the test; lesser ones are attached to the report. New page: add it there.
+- **Other browsers:** `E2E_BROWSERS=firefox,webkit` adds them (in `apps/web`: `npx playwright test -c playwright.fullstack.config.ts --project=firefox`). `E2E_HTTPS=1` puts a local HTTPS proxy in front (`E2E_TLS_PORT`, default 3102; needs `openssl`), which WebKit needs for the Secure cookie. `.github/workflows/browsers.yml` runs both every night and on PRs that change these specs; it is not a required check.
+- **Specs:** `flow` (E2E-FLOW-01 = E2E-01 + E2E-05), `a11y`, `account` (E2E-02, 03, 07, 08), `links` (E2E-04, 04b, 06), `session-tabs` (E2E-11, 11b).
