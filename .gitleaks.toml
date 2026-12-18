@@ -1,0 +1,15 @@
+# gitleaks config (CI workflow "Security scan"). Default rules plus one narrow allowlist.
+[extend]
+useDefault = true
+
+# Test fixtures hold fake tokens and passwords (e.g. 'test-token-...'). Only the generic-api-key
+# rule is relaxed, and only inside test folders; every other rule and every other path stays on.
+[[allowlists]]
+description = "fake credentials in tests"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^apps/api/test/''',
+  '''^apps/web/e2e/''',
+  '''^apps/web/e2e-full/''',
+  '''^packages/shared/test/''',
+]
