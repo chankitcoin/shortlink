@@ -24,7 +24,14 @@ const nextConfig: NextConfig = {
       apiBase: process.env.NEXT_PUBLIC_API_BASE,
     });
     // /api/v1/* is proxied to NestJS, which sends its own stricter API headers.
-    return [{ source: '/((?!api/).*)', headers }];
+    return [
+      { source: '/((?!api/).*)', headers },
+      // Mailed links put a token in the URL here: it must not reach any log through Referer.
+      {
+        source: '/auth/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+    ];
   },
   async rewrites() {
     if (!apiUrl) return [];
