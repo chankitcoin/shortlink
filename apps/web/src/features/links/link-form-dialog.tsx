@@ -15,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { FormError } from '@/features/auth/form-error';
 import { linksApi, type Link } from '@/lib/api/links';
+import { AliasPreview } from './alias-preview';
 import { applyLinkError } from './link-error';
 import {
   createLinkSchema,
@@ -41,6 +42,7 @@ export function CreateLinkDialog({
     defaultValues: { originalUrl: '', alias: '', title: '' },
   });
   const {
+    control,
     register,
     handleSubmit,
     reset,
@@ -85,19 +87,22 @@ export function CreateLinkDialog({
               {...register('originalUrl')}
             />
           </FormField>
-          <FormField
-            id="link-alias"
-            label="ชื่อลิงก์สั้น (ไม่บังคับ)"
-            error={errors.alias?.message}
-            hint="a-z, 0-9, - หรือ _ ยาว 3–32 ตัว เว้นว่างไว้ระบบจะสุ่มให้"
-          >
-            <Input
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              {...register('alias')}
-            />
-          </FormField>
+          <div className="space-y-1">
+            <FormField
+              id="link-alias"
+              label="ชื่อลิงก์สั้น (ไม่บังคับ)"
+              error={errors.alias?.message}
+              hint="a-z, 0-9, - หรือ _ ยาว 3–32 ตัว เว้นว่างไว้ระบบจะสุ่มให้"
+            >
+              <Input
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                {...register('alias')}
+              />
+            </FormField>
+            <AliasPreview control={control} />
+          </div>
           <FormField id="link-title" label="ชื่อเรียก (ไม่บังคับ)" error={errors.title?.message}>
             <Input autoComplete="off" placeholder="เช่น โปรโมชันเดือนนี้" {...register('title')} />
           </FormField>
