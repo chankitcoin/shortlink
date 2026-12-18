@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Captcha } from '@/components/captcha';
 import { FormField } from '@/components/form-field';
 import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,10 @@ export function LoginForm() {
   const params = useSearchParams();
   const { login } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  // Shown once the API asks for it (too many failed logins for this email), then kept.
+  const [needCaptcha, setNeedCaptcha] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
   const {
     register,
     handleSubmit,
@@ -32,11 +37,19 @@ export function LoginForm() {
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
     setError(null);
+    if (needCaptcha && !captchaToken) {
+      setError('กรุณายืนยันว่าคุณไม่ใช่บอทก่อนเข้าสู่ระบบ');
+      return;
+    }
     try {
-      await login(email, password);
+      await login(email, password, captchaToken ?? undefined);
       router.replace(safeNextPath(params.get('next')));
     } catch (e) {
       setError(e instanceof ApiError ? e.messageTh : 'เข้าสู่ระบบไม่สำเร็จ');
+      if (e instanceof ApiError && e.code === 'CAPTCHA_REQUIRED') setNeedCaptcha(true);
+      // A Turnstile token is single use: get a fresh one for the next try.
+      setCaptchaToken(null);
+      setCaptchaKey((k) => k + 1);
     }
   });
 
@@ -54,6 +67,7 @@ export function LoginForm() {
         <FormField id="password" label="รหัสผ่าน" error={errors.password?.message}>
           <PasswordInput autoComplete="current-password" {...register('password')} />
         </FormField>
+        {needCaptcha && <Captcha key={captchaKey} action="login" onToken={setCaptchaToken} />}
         <FormError message={error} />
         <Button type="submit" block disabled={isSubmitting}>
           {isSubmitting ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}

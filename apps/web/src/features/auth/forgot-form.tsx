@@ -55,7 +55,7 @@ export function ForgotForm() {
           <FormField id="email" label="อีเมล" error={errors.email?.message}>
             <Input type="email" autoComplete="email" inputMode="email" {...register('email')} />
           </FormField>
-          <Captcha key={captchaKey} onToken={setCaptchaToken} />
+          <Captcha key={captchaKey} action="forgot-password" onToken={setCaptchaToken} />
           <FormError message={error} />
           <Button type="submit" block disabled={isSubmitting}>
             {isSubmitting ? 'กำลังส่ง…' : 'ส่งลิงก์ตั้งรหัสผ่านใหม่'}

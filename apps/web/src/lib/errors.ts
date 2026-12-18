@@ -9,6 +9,7 @@ export const ERROR_MESSAGES_TH: Record<ErrorCode, string> = {
   INVALID_CREDENTIALS: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง (ล็อกอินผิดครบ 5 ครั้งจะถูกล็อกชั่วคราว 15 นาที)',
   ACCOUNT_LOCKED: 'บัญชีถูกล็อกชั่วคราวเพราะล็อกอินผิดหลายครั้ง กรุณารอ 15 นาทีแล้วลองใหม่',
   CAPTCHA_FAILED: 'ยืนยันว่าไม่ใช่บอทไม่สำเร็จ กรุณาลองใหม่',
+  CAPTCHA_REQUIRED: 'มีการล็อกอินผิดหลายครั้ง กรุณายืนยันว่าไม่ใช่บอทแล้วเข้าสู่ระบบอีกครั้ง',
   TOKEN_INVALID: 'ลิงก์ไม่ถูกต้องหรือถูกใช้ไปแล้ว',
   TOKEN_EXPIRED: 'ลิงก์หมดอายุแล้ว กรุณาขอลิงก์ใหม่',
   NOT_FOUND: 'ไม่พบข้อมูลที่ต้องการ',
@@ -32,8 +33,15 @@ export function errorMessageTh(code: string | undefined): string {
   return ERROR_MESSAGES_TH.INTERNAL_ERROR;
 }
 
+const waitTh = (seconds: number) =>
+  seconds < 60 ? `${seconds} วินาที` : `${Math.ceil(seconds / 60)} นาที`;
+
 /** RATE_LIMITED with a Retry-After value, e.g. "ลองใหม่ในอีก 12 นาที". */
 export function rateLimitedTh(seconds: number): string {
-  const wait = seconds < 60 ? `${seconds} วินาที` : `${Math.ceil(seconds / 60)} นาที`;
-  return `ทำรายการบ่อยเกินไป ลองใหม่ในอีก ${wait}`;
+  return `ทำรายการบ่อยเกินไป ลองใหม่ในอีก ${waitTh(seconds)}`;
+}
+
+/** ACCOUNT_LOCKED outside login: only `action` is paused, logging in still works. */
+export function passwordLockedTh(action: string, seconds = 15 * 60): string {
+  return `ใส่รหัสผ่านผิดหลายครั้ง ${action}ได้อีกครั้งในอีก ${waitTh(seconds)}`;
 }

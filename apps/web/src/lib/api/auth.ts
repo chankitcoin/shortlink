@@ -16,13 +16,15 @@ export const authApi = {
   register: (input: { email: string; password: string; name: string; captchaToken: string }) =>
     apiRequest<{ user: User }>('/auth/register', { ...pub, method: 'POST', body: input }),
 
-  verifyEmail: (token: string) =>
-    apiRequest<void>('/auth/verify-email', { ...pub, method: 'POST', body: { token } }),
+  /** `password` is the one chosen at sign-up. A wrong one is 403 and does not use up the link. */
+  verifyEmail: (input: { token: string; password: string }) =>
+    apiRequest<void>('/auth/verify-email', { ...pub, method: 'POST', body: input }),
 
   resendVerification: (input: { email: string; captchaToken: string }) =>
     apiRequest<void>('/auth/resend-verification', { ...pub, method: 'POST', body: input }),
 
-  async login(input: { email: string; password: string }) {
+  /** `captchaToken` is needed only after 403 CAPTCHA_REQUIRED (too many failed logins). */
+  async login(input: { email: string; password: string; captchaToken?: string }) {
     const res = await apiRequest<{ accessToken: string; user: User }>('/auth/login', {
       ...pub,
       method: 'POST',

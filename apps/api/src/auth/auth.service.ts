@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import { Model, Types } from 'mongoose';
 import * as argon2 from 'argon2';
+import type { CaptchaAction } from '@shortlink/shared';
 import { ApiError } from '../common/api-error';
 import { hmacSha256, OPAQUE_TOKEN_REGEX, randomToken, sha256 } from '../common/crypto';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
@@ -20,13 +21,28 @@ import { MailMessage, MailService } from '../mail/mail.service';
 import { duplicateSignupMail, passwordResetMail, verifyEmailMail } from '../mail/templates';
 import { IpHasher } from '../rate-limit/ip-hasher.service';
 import { HitResult, RateLimiterService } from '../rate-limit/rate-limiter.service';
-import { EmailCaptchaDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
+import {
+  EmailCaptchaDto,
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+  VerifyEmailDto,
+} from './dto/auth.dto';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 /** ARCHITECTURE §4: 5 wrong passwords per email+IP within 15 minutes → temporary lock. */
 export const LOGIN_LOCK = { maxFailures: 5, windowSeconds: 15 * 60 } as const;
 
-/** Wrong passwords on POST /me/delete, per account: the caller already holds a session. */
+/**
+ * Failed logins per account from all IPs together: past this, every login for that email needs a
+ * captcha. Not a lock, or anybody could keep the owner out by typing wrong passwords.
+ */
+export const LOGIN_CAPTCHA = { afterFailures: 10, windowSeconds: 60 * 60 } as const;
+
+/**
+ * Wrong passwords on POST /me/delete and /auth/verify-email, per account and from any IP: the
+ * caller already holds a session or the mailed link.
+ */
 export const PASSWORD_CHECK_LOCK = { maxFailures: 5, windowSeconds: 15 * 60 } as const;
 /** Mails one address can be sent per hour and kind, whoever asks (no mail bombing). */
 export const MAIL_LIMIT = { limit: 5, windowSeconds: 60 * 60 } as const;
@@ -105,7 +121,7 @@ export class AuthService implements OnModuleDestroy {
   // ---------- register / verify ----------
 
   async register(dto: RegisterDto, ip: string): Promise<UserView> {
-    await this.requireCaptcha(dto.captchaToken, ip);
+    await this.requireCaptcha(dto.captchaToken, ip, 'register');
     // Hash first on both paths so a duplicate email takes the same time (§9.1, no enumeration).
     const passwordHash = await argon2.hash(dto.password, ARGON2_OPTIONS);
     const mayNotify = await this.mayMail('duplicate-signup', dto.email);
@@ -129,7 +145,17 @@ export class AuthService implements OnModuleDestroy {
     }
   }
 
-  async verifyEmail(token: string): Promise<void> {
+  /**
+   * Needs the mailed token and the password chosen at sign-up. With the token alone, a stranger
+   * could sign up with someone's address, wait for the owner to click the link, and then use a
+   * verified account with a password the owner never set. An owner who did not sign up uses
+   * "forgot password" instead: that sets a new password and ends every session.
+   */
+  async verifyEmail({ token, password }: VerifyEmailDto): Promise<void> {
+    const { userId } = await this.peekToken(this.verifications, token);
+    const ok = await this.checkPassword(userId.toHexString(), password, 'verify');
+    // 403 like /me/delete. The link stays valid, so a typo costs nothing.
+    if (!ok) throw new ApiError('INVALID_CREDENTIALS', 'Wrong password', { status: 403 });
     const doc = await this.takeToken(this.verifications, token);
     await this.users.updateOne({ _id: doc.userId }, { $set: { emailVerified: true } }).exec();
     await this.verifications.deleteMany({ userId: doc.userId }).exec();
@@ -137,7 +163,7 @@ export class AuthService implements OnModuleDestroy {
 
   /** Always resolves the same way; mail goes out only for an existing, unverified account. */
   async resendVerification(dto: EmailCaptchaDto, ip: string): Promise<void> {
-    await this.requireCaptcha(dto.captchaToken, ip);
+    await this.requireCaptcha(dto.captchaToken, ip, 'resend-verification');
     if (!(await this.mayMail('verify-email', dto.email))) return;
     const user = await this.users.findOne({ email: dto.email }).lean<UserLean>().exec();
     if (user && !user.emailVerified) await this.sendVerification(user._id, user.email);
@@ -158,8 +184,15 @@ export class AuthService implements OnModuleDestroy {
   // ---------- login / refresh / logout ----------
 
   async login(dto: LoginDto, ip: string): Promise<Issued & { user: UserView }> {
-    const lockKey = `lock:login:${sha256(dto.email).slice(0, 32)}:${this.ipHasher.hashNetwork(ip)}`;
-    await this.countAttempt(lockKey, LOGIN_LOCK);
+    // Keyed by the typed email, so unknown addresses behave exactly like real accounts.
+    const emailKey = sha256(dto.email).slice(0, 32);
+    const lockKey = `lock:login:${emailKey}:${this.ipHasher.hashNetwork(ip)}`;
+    const failuresKey = `rl:login-failures:${emailKey}`;
+    const locked = await this.limiter.peek(lockKey);
+    if (locked.count >= LOGIN_LOCK.maxFailures) throw accountLocked('login', locked.retryAfter);
+    // Before the email+IP count, so being asked for a captcha does not cost one of the 5 tries.
+    await this.requireCaptchaAfterFailures(failuresKey, dto.captchaToken, ip);
+    await this.countAttempt(lockKey, LOGIN_LOCK, 'login');
 
     const user = await this.users
       .findOne({ email: dto.email })
@@ -170,7 +203,7 @@ export class AuthService implements OnModuleDestroy {
     const ok = await this.verifyPassword(user?.passwordHash, dto.password);
     if (!user || !ok) throw new ApiError('INVALID_CREDENTIALS', INVALID_CREDENTIALS_MESSAGE);
 
-    await this.limiter.reset(lockKey);
+    await Promise.all([this.limiter.reset(lockKey), this.limiter.reset(failuresKey)]);
     const familyId = new Types.ObjectId();
     const issued = await this.issueTokens(user._id, familyId);
     // A password reset or account deletion that ran since we read the hash must win.
@@ -288,7 +321,7 @@ export class AuthService implements OnModuleDestroy {
   // ---------- password reset ----------
 
   async forgotPassword(dto: EmailCaptchaDto, ip: string): Promise<void> {
-    await this.requireCaptcha(dto.captchaToken, ip);
+    await this.requireCaptcha(dto.captchaToken, ip, 'forgot-password');
     // Over the cap nothing changes either, so the last link sent stays valid.
     if (!(await this.mayMail('password-reset', dto.email))) return;
     const user = await this.users.findOne({ email: dto.email }).lean<UserLean>().exec();
@@ -333,9 +366,13 @@ export class AuthService implements OnModuleDestroy {
   }
 
   /** Throws ACCOUNT_LOCKED after 5 wrong passwords in 15 minutes for this account, from any IP. */
-  async checkPassword(userId: string, password: string): Promise<boolean> {
-    const lockKey = `lock:password:${userId}`;
-    await this.countAttempt(lockKey, PASSWORD_CHECK_LOCK);
+  async checkPassword(
+    userId: string,
+    password: string,
+    purpose: 'delete' | 'verify',
+  ): Promise<boolean> {
+    const lockKey = `lock:password:${purpose}:${userId}`;
+    await this.countAttempt(lockKey, PASSWORD_CHECK_LOCK, purpose);
     const user = await this.users
       .findById(userId)
       .select('+passwordHash')
@@ -355,13 +392,24 @@ export class AuthService implements OnModuleDestroy {
   private async countAttempt(
     key: string,
     lock: { maxFailures: number; windowSeconds: number },
+    purpose: LockPurpose,
   ): Promise<void> {
     const hit = await this.hitOr503(key, lock.maxFailures, lock.windowSeconds);
-    if (!hit.allowed) {
-      throw new ApiError('ACCOUNT_LOCKED', 'Too many failed attempts, try again later', {
-        retryAfterSeconds: hit.retryAfter,
-      });
+    if (!hit.allowed) throw accountLocked(purpose, hit.retryAfter);
+  }
+
+  /** Also counted before the password check, for the same reason as countAttempt. */
+  private async requireCaptchaAfterFailures(
+    key: string,
+    token: string | undefined,
+    ip: string,
+  ): Promise<void> {
+    const { afterFailures, windowSeconds } = LOGIN_CAPTCHA;
+    if ((await this.hitOr503(key, afterFailures, windowSeconds)).allowed) return;
+    if (!token) {
+      throw new ApiError('CAPTCHA_REQUIRED', 'Too many failed logins, solve the captcha to go on');
     }
+    await this.requireCaptcha(token, ip, 'login');
   }
 
   /** Counted for unknown addresses too, so the cap says nothing about who has an account. */
@@ -398,10 +446,23 @@ export class AuthService implements OnModuleDestroy {
     }
   }
 
-  private async requireCaptcha(token: string, ip: string): Promise<void> {
-    if (!(await this.captcha.verify(token, ip))) {
+  private async requireCaptcha(token: string, ip: string, action: CaptchaAction): Promise<void> {
+    if (!(await this.captcha.verify(token, ip, action))) {
       throw new ApiError('CAPTCHA_FAILED', 'Captcha verification failed');
     }
+  }
+
+  /** Same answers as takeToken, but the token stays usable. */
+  private async peekToken(
+    model: Model<EmailVerification>,
+    token: string,
+  ): Promise<{ userId: Types.ObjectId }> {
+    if (!OPAQUE_TOKEN_REGEX.test(token)) throw new ApiError('TOKEN_INVALID', 'Invalid token');
+    const doc = await model
+      .findOne({ tokenHash: sha256(token) })
+      .lean()
+      .exec();
+    return usableToken(doc);
   }
 
   /** Single-use token: found and deleted in one step. Unknown → TOKEN_INVALID, old → TOKEN_EXPIRED. */
@@ -414,9 +475,7 @@ export class AuthService implements OnModuleDestroy {
       .findOneAndDelete({ tokenHash: sha256(token) })
       .lean()
       .exec();
-    if (!doc) throw new ApiError('TOKEN_INVALID', 'Invalid token');
-    if (doc.expiresAt <= new Date()) throw new ApiError('TOKEN_EXPIRED', 'Token expired');
-    return { userId: doc.userId };
+    return usableToken(doc);
   }
 
   /**
@@ -430,6 +489,26 @@ export class AuthService implements OnModuleDestroy {
       .finally(() => this.outbox.delete(job));
     this.outbox.add(job);
   }
+}
+
+type LockPurpose = 'login' | 'delete' | 'verify';
+
+const LOCKED_MESSAGE: Record<LockPurpose, string> = {
+  login: 'Too many failed attempts, try again later',
+  delete: 'Too many wrong passwords, deleting this account is paused, try again later',
+  verify: 'Too many wrong passwords, verifying this email is paused, try again later',
+};
+
+function accountLocked(purpose: LockPurpose, retryAfterSeconds: number): ApiError {
+  return new ApiError('ACCOUNT_LOCKED', LOCKED_MESSAGE[purpose], { retryAfterSeconds });
+}
+
+function usableToken(doc: { userId: Types.ObjectId; expiresAt: Date } | null): {
+  userId: Types.ObjectId;
+} {
+  if (!doc) throw new ApiError('TOKEN_INVALID', 'Invalid token');
+  if (doc.expiresAt <= new Date()) throw new ApiError('TOKEN_EXPIRED', 'Token expired');
+  return { userId: doc.userId };
 }
 
 function isDuplicateKey(err: unknown): boolean {

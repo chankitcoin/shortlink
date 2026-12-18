@@ -73,7 +73,11 @@ paths:
       operationId: verifyEmail
       security: []
       tags: [auth]
-      summary: Confirm the email address with the token from the email
+      summary: Confirm the email address with the mailed token and the sign-up password
+      description: |
+        The link alone is not enough: somebody else may have signed up with this address. An owner of
+        the mailbox who did not choose the password uses /auth/forgot-password instead, which sets a
+        new password, verifies the email and ends every session.
       requestBody:
         required: true
         content:
@@ -81,12 +85,30 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [token]
+              required: [token, password]
               properties:
                 token: { type: string }
+                password:
+                  { type: string, maxLength: 128, description: The password chosen at sign-up }
       responses:
         '204': { description: Verified }
-        '400': { $ref: '#/components/responses/TokenError' }
+        '400':
+          description: TOKEN_INVALID, TOKEN_EXPIRED or VALIDATION_ERROR
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: INVALID_CREDENTIALS (wrong password; the link stays valid)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '423':
+          description: ACCOUNT_LOCKED (5 wrong passwords in 15 min for this account; logging in is not affected)
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /auth/resend-verification:
@@ -118,6 +140,9 @@ paths:
       security: []
       tags: [auth]
       summary: Log in. Unverified users can log in (§9.2).
+      description: |
+        After 10 failed logins for one email in 60 min, from all IPs together, every login for that
+        email needs `captchaToken` until one succeeds or the hour is over. Emails without an account behave the same.
       requestBody:
         required: true
         content:
@@ -129,6 +154,10 @@ paths:
               properties:
                 email: { type: string, format: email }
                 password: { type: string }
+                captchaToken:
+                  type: string
+                  maxLength: 2048
+                  description: Cloudflare Turnstile token (action `login`). Only needed after CAPTCHA_REQUIRED.
       responses:
         '200':
           description: Logged in. Sets the refresh cookie.
@@ -140,6 +169,11 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401':
           description: INVALID_CREDENTIALS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: CAPTCHA_REQUIRED (send the login again with captchaToken) or CAPTCHA_FAILED
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -156,7 +190,7 @@ paths:
       operationId: refreshToken
       tags: [auth]
       summary: Rotate the refresh token and get a new access token
-      description: Reusing a revoked refresh token revokes the whole token family.
+      description: Reusing a revoked refresh token revokes the whole token family. Own rate limit of 120/min per IP.
       security: [{ refreshCookie: [] }]
       responses:
         '200':
@@ -287,7 +321,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '423':
-          description: ACCOUNT_LOCKED (5 wrong passwords in 15 min for this account, from any IP)
+          description: ACCOUNT_LOCKED (5 wrong passwords in 15 min for this account, from any IP; the message is about deleting the account, logging in is not affected)
           headers:
             Retry-After: { schema: { type: integer } }
           content:
@@ -676,6 +710,7 @@ components:
         - INVALID_CREDENTIALS
         - ACCOUNT_LOCKED
         - CAPTCHA_FAILED
+        - CAPTCHA_REQUIRED
         - TOKEN_INVALID
         - TOKEN_EXPIRED
         - NOT_FOUND
@@ -790,7 +825,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     CaptchaFailed:
-      description: CAPTCHA_FAILED
+      description: CAPTCHA_FAILED (missing, used, or solved on another host or for another form)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { FormError } from '@/features/auth/form-error';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/auth-provider';
+import { passwordLockedTh } from '@/lib/errors';
 
 const CONFIRM_WORD = 'ลบ';
 
@@ -56,6 +57,8 @@ export function DeleteAccountCard() {
         // Own text: the shared one talks about email and the login lock.
         setPasswordError('รหัสผ่านไม่ถูกต้อง บัญชียังไม่ถูกลบ');
         setOpen(false);
+      } else if (e instanceof ApiError && e.code === 'ACCOUNT_LOCKED') {
+        setError(`${passwordLockedTh('ลบบัญชี', e.retryAfter)} บัญชียังไม่ถูกลบ`);
       } else {
         setError(e instanceof ApiError ? e.messageTh : 'ลบบัญชีไม่สำเร็จ กรุณาลองใหม่');
       }

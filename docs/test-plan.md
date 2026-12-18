@@ -80,14 +80,15 @@
 
 ### 2.2 POST /auth/verify-email, /auth/resend-verification
 
-| ID         | กรณี                                                                                   | คาดหวัง                                                                    | P   |
-| ---------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --- |
-| API-VER-01 | token ถูกต้อง                                                                           | 204, `emailVerified=true`                                                 | P1  |
-| API-VER-02 | token ผิด / ใช้ซ้ำครั้งที่ 2 → `TOKEN_INVALID`; หมดอายุ (>24 ชม.) → **`TOKEN_EXPIRED`** เท่านั้น | 400                                                                       | P1  |
-| API-VER-03 | ใน DB เก็บเป็น hash ไม่ใช่ token ดิบ                                                       | ตรวจ collection                                                           | P1  |
-| API-VER-04 | resend: อีเมลมีจริง, ไม่มีจริง, ยืนยันแล้ว                                                     | 204 ทุกกรณี, body/headers เหมือนกัน, เวลาตอบต่างกันไม่เกิน ~100ms (ค่าเฉลี่ย 20 ครั้ง) | P1  |
-| API-VER-05 | resend: captcha ไม่ผ่าน                                                                 | 400/403 `CAPTCHA_FAILED`                                                  | P2  |
-| API-VER-06 | resend รัว ๆ                                                                           | ติด rate limit auth 10/นาที/IP → 429 `RATE_LIMITED`                         | P2  |
+| ID         | กรณี                                                                                   | คาดหวัง                                                                                                  | P   |
+| ---------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --- |
+| API-VER-01 | token ถูกต้อง                                                                           | 204, `emailVerified=true`                                                                               | P1  |
+| API-VER-02 | token ผิด / ใช้ซ้ำครั้งที่ 2 → `TOKEN_INVALID`; หมดอายุ (>24 ชม.) → **`TOKEN_EXPIRED`** เท่านั้น | 400                                                                                                     | P1  |
+| API-VER-03 | ใน DB เก็บเป็น hash ไม่ใช่ token ดิบ                                                       | ตรวจ collection                                                                                         | P1  |
+| API-VER-04 | resend: อีเมลมีจริง, ไม่มีจริง, ยืนยันแล้ว                                                     | 204 ทุกกรณี, body/headers เหมือนกัน, เวลาตอบต่างกันไม่เกิน ~100ms (ค่าเฉลี่ย 20 ครั้ง)                               | P1  |
+| API-VER-05 | resend: captcha ไม่ผ่าน                                                                 | 400/403 `CAPTCHA_FAILED`                                                                                | P2  |
+| API-VER-06 | resend รัว ๆ                                                                           | ติด rate limit auth 10/นาที/IP → 429 `RATE_LIMITED`                                                       | P2  |
+| API-VER-07 | สมัครด้วยอีเมลคนอื่น แล้วเจ้าของอีเมลเปิดลิงก์                                                   | ไม่มีรหัสผ่านที่สมัคร → ไม่ยืนยัน; รหัสผิด 403 และลิงก์ยังใช้ได้; ผิด 5 ครั้ง → 423; ลืมรหัสผ่าน → รหัสเดิมและ session เดิมใช้ไม่ได้ | P1  |
 
 ### 2.3 POST /auth/login
 
@@ -302,14 +303,17 @@
 | SEC-BF-02  | กระจายหลาย email จาก IP เดียว → ติด auth 10/นาที/IP                                                                                            | ☐   |
 | SEC-BF-03  | ปลอม `X-Forwarded-For` เพื่อเปลี่ยน IP → ไม่ช่วยหลบ limit (trust proxy ตั้งเฉพาะ proxy ของเรา)                                                      | ☐   |
 | SEC-BF-04  | ข้อความตอนถูกล็อกไม่บอกว่าอีเมลมีอยู่ (อีเมลไม่มีจริงก็ล็อกเหมือนกัน)                                                                                        | ☐   |
+| SEC-BF-05  | เดารหัสบัญชีเดียวจากหลาย IP → ผิด 10 ครั้ง/60 นาที แล้วต้องผ่าน Turnstile (`CAPTCHA_REQUIRED`); เจ้าของยังเข้าได้; อีเมลที่ไม่มีจริงตอบเหมือนกัน                   | ☐   |
 | SEC-RL-01  | สร้างลิงก์ 30/ชม., 100/วัน ต่อ user (API-LNK-14)                                                                                                 | ☐   |
 | SEC-RL-02  | redirect 300/นาที/IP (API-R-10)                                                                                                              | ☐   |
 | SEC-RL-03  | 429 มี `Retry-After`, รูปแบบ error ตาม contract, limit คืนหลังหมดช่วง (fake time)                                                                | ☐   |
 | SEC-RL-04  | limit ใช้ Redis กลาง (2 instance ของ API นับร่วมกัน)                                                                                            | ☐   |
 | SEC-RL-05  | Redis ล่ม: auth และสร้างลิงก์ตอบ 503 `SERVICE_UNAVAILABLE` (หลบ rate limit ไม่ได้); redirect ปล่อยผ่าน limit ชั่วคราวตามที่ตกลง (ยอมรับความเสี่ยง, บันทึกไว้) | ☐   |
+| SEC-RL-07  | `/auth/refresh` แยกโควตา 120/นาที/IP จาก auth 10/นาที/IP ทั้งสองทาง                                                                             | ☐   |
 | SEC-CAP-01 | register / resend / forgot ไม่มี captcha หรือ token ไม่ผ่าน → ปฏิเสธ                                                                              | ☐   |
 | SEC-CAP-02 | ใช้ captcha token เดิมซ้ำ (Turnstile token ใช้ได้ครั้งเดียว; ทดสอบบน staging เพราะ test key ผ่านเสมอ)                                                | ☐   |
 | SEC-CAP-03 | Production ไม่ได้ใช้ test key (ตรวจ env ตอนบูต: ถ้า NODE_ENV=production + test key → ไม่บูต)                                                       | ☐   |
+| SEC-CAP-04 | token ของ Turnstile จาก host หรือ action อื่น → ปฏิเสธ; test key ยังใช้ได้นอก production                                                           | ☐   |
 
 ### 3.5 ยืนยันอีเมล
 

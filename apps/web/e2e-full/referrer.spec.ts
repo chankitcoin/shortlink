@@ -1,4 +1,4 @@
-import { captchaSolved, expect, login, test } from '../e2e/fixtures';
+import { captchaSolved, confirmEmail, expect, login, test } from '../e2e/fixtures';
 import { mailLink, ownClientIp, PASSWORD, registerUser } from './helpers';
 
 /**
@@ -34,6 +34,7 @@ test('SEC-EV-04 no token in any Referer; verify, forgot, reset and login keep th
   };
 
   await open(await mailLink(request, user.email, 'verify-email'));
+  await confirmEmail(page, user.password);
   await expect(page.getByRole('heading', { name: 'ยืนยันอีเมลสำเร็จ' })).toBeVisible();
 
   await open('/auth/forgot-password');

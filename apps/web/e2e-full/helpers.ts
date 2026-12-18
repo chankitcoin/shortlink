@@ -52,7 +52,7 @@ export async function registerUser(
 ): Promise<{ email: string; password: string }> {
   const user = { email: newEmail(tag), password: PASSWORD };
   const res = await request.post('/api/v1/auth/register', {
-    data: { ...user, name: `E2E ${tag}`, captchaToken: 'e2e-captcha-token' },
+    data: { ...user, name: `E2E ${tag}`, captchaToken: 'e2e-captcha-token.register' },
   });
   expect(res.status(), await res.text()).toBe(201);
   return user;
@@ -63,7 +63,7 @@ export async function verifiedUser(request: APIRequestContext, tag: string) {
   const user = await registerUser(request, tag);
   const link = await mailLink(request, user.email, 'verify-email');
   const res = await request.post('/api/v1/auth/verify-email', {
-    data: { token: new URL(link).searchParams.get('token') },
+    data: { token: new URL(link).searchParams.get('token'), password: user.password },
   });
   expect(res.status(), await res.text()).toBe(204);
   return user;

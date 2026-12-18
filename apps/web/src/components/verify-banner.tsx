@@ -59,7 +59,7 @@ export function VerifyBanner() {
         )}
         {step === 'captcha' && (
           <div className="w-full">
-            <Captcha onToken={send} />
+            <Captcha action="resend-verification" onToken={send} />
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}

@@ -1,62 +1,54 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2, Loader2, MailCheck, MailX } from 'lucide-react';
+import { CheckCircle2, MailCheck, MailX } from 'lucide-react';
 import { Captcha } from '@/components/captcha';
 import { FormField } from '@/components/form-field';
+import { PasswordInput } from '@/components/password-input';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
 import { PENDING_EMAIL_KEY } from '@/lib/auth/pending-email';
+import { passwordLockedTh } from '@/lib/errors';
 import { AuthCard } from './auth-card';
 import { FormError } from './form-error';
-import { emailOnlySchema, type EmailOnlyInput } from './schemas';
+import { emailOnlySchema, verifySchema, type EmailOnlyInput, type VerifyInput } from './schemas';
 
-type State = 'check-inbox' | 'verifying' | 'verified' | 'failed';
+type State = 'check-inbox' | 'confirm' | 'verified' | 'failed';
 
 /**
  * /auth/verify-email            → "check your inbox" after sign-up, with resend
- * /auth/verify-email?token=...  → confirms the token from the email link
+ * /auth/verify-email?token=...  → asks for the sign-up password, then confirms the mailed token
  */
 export function VerifyEmailView() {
   const token = useSearchParams().get('token');
-  const [state, setState] = useState<State>(token ? 'verifying' : 'check-inbox');
+  const [state, setState] = useState<State>(token ? 'confirm' : 'check-inbox');
   const [failure, setFailure] = useState<string | null>(null);
   const [pendingEmail, setPendingEmail] = useState('');
-  const started = useRef(false);
 
   useEffect(() => {
     setPendingEmail(sessionStorage.getItem(PENDING_EMAIL_KEY) ?? '');
   }, []);
 
-  useEffect(() => {
-    if (!token || started.current) return; // StrictMode runs effects twice; a token is single use
-    started.current = true;
-    authApi
-      .verifyEmail(token)
-      .then(() => {
-        sessionStorage.removeItem(PENDING_EMAIL_KEY);
-        setState('verified');
-      })
-      .catch((e: unknown) => {
-        setFailure(e instanceof ApiError ? e.messageTh : 'ยืนยันอีเมลไม่สำเร็จ');
-        setState('failed');
-      });
-  }, [token]);
-
-  if (state === 'verifying') {
+  if (state === 'confirm' && token) {
     return (
-      <AuthCard title="กำลังยืนยันอีเมล">
-        <p role="status" className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="size-5 animate-spin" aria-hidden="true" /> กรุณารอสักครู่…
-        </p>
-      </AuthCard>
+      <ConfirmForm
+        token={token}
+        onVerified={() => {
+          sessionStorage.removeItem(PENDING_EMAIL_KEY);
+          setState('verified');
+        }}
+        onLinkRefused={(message) => {
+          setFailure(message);
+          setState('failed');
+        }}
+      />
     );
   }
 
@@ -101,6 +93,74 @@ export function VerifyEmailView() {
           className="inline-flex min-h-11 items-center text-accent-text hover:underline"
         >
           ไปหน้าเข้าสู่ระบบ
+        </Link>
+      </p>
+    </AuthCard>
+  );
+}
+
+/**
+ * The link alone proves who reads the mailbox, not who chose the password: somebody else may have
+ * signed up with this address. Both together prove it is the same person.
+ */
+function ConfirmForm({
+  token,
+  onVerified,
+  onLinkRefused,
+}: {
+  token: string;
+  onVerified: () => void;
+  onLinkRefused: (message: string) => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    setError: setFieldError,
+    formState: { errors, isSubmitting },
+  } = useForm<VerifyInput>({
+    resolver: zodResolver(verifySchema),
+    defaultValues: { password: '' },
+  });
+
+  const onSubmit = handleSubmit(async ({ password }) => {
+    setError(null);
+    try {
+      await authApi.verifyEmail({ token, password });
+      onVerified();
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : undefined;
+      const message = e instanceof ApiError ? e.messageTh : 'ยืนยันอีเมลไม่สำเร็จ';
+      if (code === 'TOKEN_INVALID' || code === 'TOKEN_EXPIRED') {
+        onLinkRefused(message);
+      } else if (code === 'INVALID_CREDENTIALS') {
+        setFieldError('password', { message: 'รหัสผ่านไม่ตรงกับที่ตั้งตอนสมัคร' }, { shouldFocus: true });
+      } else if (e instanceof ApiError && code === 'ACCOUNT_LOCKED') {
+        setError(passwordLockedTh('ยืนยันอีเมล', e.retryAfter));
+      } else {
+        setError(message);
+      }
+    }
+  });
+
+  return (
+    <AuthCard title="ยืนยันอีเมลของคุณ" description="ใส่รหัสผ่านที่ตั้งตอนสมัครเพื่อยืนยันว่าเป็นคุณ">
+      <form method="post" onSubmit={onSubmit} noValidate className="space-y-4">
+        <FormField id="password" label="รหัสผ่านที่ตั้งตอนสมัคร" error={errors.password?.message}>
+          <PasswordInput autoComplete="current-password" {...register('password')} />
+        </FormField>
+        <FormError message={error} />
+        <Button type="submit" block disabled={isSubmitting}>
+          {isSubmitting ? 'กำลังยืนยัน…' : 'ยืนยันอีเมล'}
+        </Button>
+      </form>
+      <p className="mt-4 text-center text-muted-foreground">
+        จำรหัสผ่านไม่ได้ หรือไม่ได้เป็นคนสมัคร?{' '}
+        <Link
+          href="/auth/forgot-password"
+          className="inline-flex min-h-11 items-center text-accent-text hover:underline"
+        >
+          ตั้งรหัสผ่านใหม่
         </Link>
       </p>
     </AuthCard>
@@ -156,7 +216,7 @@ function ResendForm({ defaultEmail }: { defaultEmail: string }) {
       <FormField id="resend-email" label="อีเมล" error={errors.email?.message}>
         <Input type="email" autoComplete="email" inputMode="email" {...register('email')} />
       </FormField>
-      <Captcha onToken={setCaptchaToken} />
+      <Captcha action="resend-verification" onToken={setCaptchaToken} />
       <FormError message={error} />
       <Button type="submit" block disabled={isSubmitting}>
         {isSubmitting ? 'กำลังส่ง…' : 'ส่งลิงก์ยืนยันใหม่'}

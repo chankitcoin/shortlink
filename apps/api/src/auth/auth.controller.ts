@@ -1,11 +1,17 @@
 import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { CookieOptions, Request, Response } from 'express';
 import { ClientIp } from '../common/request-context';
-import { AuthRateLimitGuard } from '../rate-limit/auth-rate-limit.guard';
+import { AuthRateLimitGuard, UseRefreshRateLimit } from '../rate-limit/auth-rate-limit.guard';
 import { REFRESH_TOKEN_TTL_SECONDS } from '../database/constants';
 import { ApiError } from '../common/api-error';
 import { AuthService, RefreshBusyError, UserView } from './auth.service';
-import { EmailCaptchaDto, LoginDto, RegisterDto, ResetPasswordDto, TokenDto } from './dto/auth.dto';
+import {
+  EmailCaptchaDto,
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+  VerifyEmailDto,
+} from './dto/auth.dto';
 
 export const REFRESH_COOKIE = 'refresh_token';
 
@@ -35,8 +41,8 @@ export class AuthController {
 
   @Post('verify-email')
   @HttpCode(204)
-  async verifyEmail(@Body() dto: TokenDto): Promise<void> {
-    await this.auth.verifyEmail(dto.token);
+  async verifyEmail(@Body() dto: VerifyEmailDto): Promise<void> {
+    await this.auth.verifyEmail(dto);
   }
 
   @Post('resend-verification')
@@ -58,6 +64,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @UseRefreshRateLimit()
   @HttpCode(200)
   async refresh(
     @Req() req: Request,

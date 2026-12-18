@@ -18,6 +18,9 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'กรุณากรอกรหัสผ่าน'),
 });
 
+/** Opening the mailed link: the password chosen at sign-up, so no strength rules here. */
+export const verifySchema = z.object({ password: z.string().min(1, 'กรุณากรอกรหัสผ่าน') });
+
 export const registerSchema = z.object({
   name: z.string().trim().min(1, 'กรุณากรอกชื่อ').max(100, 'ชื่อต้องไม่เกิน 100 ตัวอักษร'),
   email,
@@ -34,6 +37,7 @@ export const resetSchema = z
   });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+export type VerifyInput = z.infer<typeof verifySchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type EmailOnlyInput = z.infer<typeof emailOnlySchema>;
 export type ResetInput = z.infer<typeof resetSchema>;

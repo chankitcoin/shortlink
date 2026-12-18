@@ -218,7 +218,7 @@ export async function signUp(
     const v = await t.http
       .post('/api/v1/auth/verify-email')
       .set('X-Forwarded-For', ip)
-      .send({ token });
+      .send({ token, password: PASSWORD });
     if (v.status !== 204) throw new Error(`verify ${v.status}`);
   }
   const login = await t.http

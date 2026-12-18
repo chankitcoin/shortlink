@@ -84,6 +84,22 @@ describe('delete account', () => {
     expect(getAccessToken()).not.toBeNull();
   });
 
+  it('423: talks about deleting the account, not about logging in', async () => {
+    server.use(
+      http.post('*/api/v1/me/delete', () =>
+        HttpResponse.json(
+          { error: { code: 'ACCOUNT_LOCKED', message: 'x' } },
+          { status: 423, headers: { 'Retry-After': '700' } },
+        ),
+      ),
+    );
+    renderSignedIn(<SettingsView />);
+    const { dialog } = await confirm();
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('ลบบัญชีได้อีกครั้งในอีก 12 นาที');
+    expect(alert).not.toHaveTextContent('ล็อกอิน');
+  });
+
   it('other API errors stay in the dialog', async () => {
     server.use(
       http.post('*/api/v1/me/delete', () =>
