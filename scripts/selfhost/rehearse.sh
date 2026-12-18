@@ -174,6 +174,22 @@ if CP >"$T/last.out" 2>&1; then bad "check-public refuses a local-only web build
 sed -i 's#mode=local-only#mode=public#' "$O/current/RELEASE"; cp "$E/api.env.full" "$E/api.env"; "$T/restart.sh" api
 check "protections back on: the site may go public again" bash -c "for _ in \$(seq 1 30); do [ \"\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$AP/api/v1/health)\" = 200 ] && break; sleep 1; done; SHORTLINK_ROOT='$O' WEB_PORT=$WP PUBLIC_HOST=short.rehearsal.invalid WAIT=5 bash '$REPO/scripts/selfhost/check-public.sh'"
 
+# ---- 7c) open to the public without the two keys: only when API and web build both say so -------------------------
+REFUSED() { if CP >"$T/last.out" 2>&1; then bad "$1"; else grep -q "$2" "$T/last.out" && ok "$1" || { bad "$1"; cat "$T/last.out"; }; fi; }
+sed -i -E "s#^(TURNSTILE_SECRET|SAFE_BROWSING_API_KEY)=.*#\\1=CHANGE_ME#; s#^PUBLIC_WITHOUT_KEYS=.*#PUBLIC_WITHOUT_KEYS=true#; s#^MAIL_PROVIDER=.*#MAIL_PROVIDER=none#" "$E/api.env"
+"$T/restart.sh" api
+check "PUBLIC_WITHOUT_KEYS starts on a public APP_URL without the two keys" api_up
+REFUSED "check-public refuses a normal web build on an API without keys" 'web build has CAPTCHA on'
+sed -i 's#mode=public email=on#mode=public-without-keys email=on#' "$O/current/RELEASE"
+REFUSED "check-public refuses a web build that expects email when the API sends none" 'web build has email on'
+sed -i 's#email=on#email=off#' "$O/current/RELEASE"
+check "check-public allows it when both sides agree" CP
+reg() { curl -s -o /dev/null -m 10 -w '%{http_code}' -H 'Host: short.rehearsal.invalid' -H "Origin: $(sed -n 's/^APP_URL=//p' "$E/api.env")" -H "X-Forwarded-For: $1" -H 'content-type: application/json' -d "{\"email\":\"$2@example.com\",\"password\":\"rehearsal-pass-1\",\"name\":\"R\",\"captchaToken\":\"x\"}" "http://127.0.0.1:$WP/api/v1/auth/register"; }
+got="$(reg 203.0.113.7 r1) $(reg 203.0.113.7 r2) $(reg 203.0.113.7 r3) $(reg 203.0.113.7 r4) $(reg 203.0.113.8 r5)"
+[ "$got" = "201 201 201 429 201" ] && ok "the 4th sign-up in an hour from one visitor IP is refused, another IP is not" || bad "sign-up limit per visitor IP: $got"
+sed -i 's#mode=public-without-keys email=off#mode=public email=on#' "$O/current/RELEASE"; cp "$E/api.env.full" "$E/api.env"; "$T/restart.sh" api; api_up
+check "without the choice the protections are required again" CP
+
 # ---- 8) systemd units -------------------------------------------------------------------------------------------
 mkdir -p "$T/units"
 for f in "$REPO"/deploy/selfhost/systemd/*; do sed "s#/opt/shortlink#$O#g" "$f" >"$T/units/$(basename "$f")"; done

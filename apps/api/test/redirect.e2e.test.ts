@@ -371,7 +371,13 @@ describe('click recording (BullMQ → worker)', () => {
 describe('GET /api/v1/health', () => {
   it('200 ok with Mongo and Redis up, nothing sensitive', async () => {
     const res = await request(app.getHttpServer()).get('/api/v1/health').expect(200);
-    expect(res.body).toEqual({ status: 'ok', mongo: 'up', redis: 'up' });
+    expect(res.body).toEqual({
+      status: 'ok',
+      mongo: 'up',
+      redis: 'up',
+      captcha: 'on',
+      email: 'on',
+    });
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.text).not.toMatch(/mongodb:|redis:\/\/|version/i);
   });

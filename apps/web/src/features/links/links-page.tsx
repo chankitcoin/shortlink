@@ -41,6 +41,7 @@ import {
   type LinkSort,
   type LinkStatus,
 } from '@/lib/api/links';
+import { EMAIL_OFF } from '@/lib/env';
 import { useAuth } from '@/lib/auth/auth-provider';
 import { bangkokDate, formatDate, numberTh } from '@/lib/dates';
 import { useAsync } from '@/lib/use-async';
@@ -97,7 +98,7 @@ export function LinksPage() {
   const params = useSearchParams();
   const filters = readFilters(params);
   const { user } = useAuth();
-  const canCreate = Boolean(user?.emailVerified);
+  const canCreate = Boolean(user && (EMAIL_OFF || user.emailVerified));
 
   // router.replace finishes later, so the URL can be behind the last choice. Merge into the latest
   // filters instead of window.location, or two quick changes would drop the first one.

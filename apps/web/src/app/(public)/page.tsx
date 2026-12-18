@@ -3,11 +3,19 @@ import { BarChart3, QrCode, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { AccountDeletedNotice } from '@/features/settings/account-deleted-notice';
+import { PUBLIC_WITHOUT_KEYS } from '@/lib/env';
 
 const features = [
   { Icon: BarChart3, title: 'ดูสถิติคลิก', text: 'รายวัน แยกตามประเทศ อุปกรณ์ และแหล่งที่มา' },
   { Icon: QrCode, title: 'QR Code', text: 'สร้างและดาวน์โหลด QR ของทุกลิงก์' },
-  { Icon: ShieldCheck, title: 'ปลอดภัย', text: 'ตรวจลิงก์อันตรายก่อนย่อทุกครั้ง' },
+  // Says only what the API really does: without Safe Browsing nobody checks the destination itself.
+  PUBLIC_WITHOUT_KEYS
+    ? {
+        Icon: ShieldCheck,
+        title: 'กรองลิงก์เบื้องต้น',
+        text: 'ไม่รับลิงก์ที่ชี้ไปเครือข่ายภายใน แต่ไม่ได้ตรวจว่าเว็บปลายทางปลอดภัย',
+      }
+    : { Icon: ShieldCheck, title: 'ตรวจลิงก์ปลายทาง', text: 'เทียบกับรายชื่อเว็บอันตรายของ Google' },
 ];
 
 export default function LandingPage() {

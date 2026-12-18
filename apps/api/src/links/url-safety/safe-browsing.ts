@@ -10,7 +10,7 @@ export abstract class SafeBrowsingClient {
 }
 
 /**
- * Dev/test without SAFE_BROWSING_API_KEY, or LOCAL_ONLY_MODE: every URL counts as safe.
+ * Dev/test without SAFE_BROWSING_API_KEY, LOCAL_ONLY_MODE or PUBLIC_WITHOUT_KEYS: every URL counts as safe.
  * Otherwise production refuses to boot without a key.
  */
 export class NoopSafeBrowsingClient extends SafeBrowsingClient {

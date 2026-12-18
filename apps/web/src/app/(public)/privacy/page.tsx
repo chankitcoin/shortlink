@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { LegalPage, Section, ToFill } from '@/features/legal/legal-page';
+import { LegalPage, OwnerFact, Section } from '@/features/legal/legal-page';
+import { EMAIL_OFF, PUBLIC_WITHOUT_KEYS } from '@/lib/env';
 
 export const metadata: Metadata = { title: 'นโยบายความเป็นส่วนตัว' };
 
@@ -11,7 +12,7 @@ export default function PrivacyPage() {
       intro={
         <>
           หน้านี้อธิบายว่า Shortlink เก็บข้อมูลอะไร เก็บไว้นานเท่าไร และลบอย่างไร ผู้ให้บริการคือ{' '}
-          <ToFill>ชื่อผู้ให้บริการ</ToFill>
+          <OwnerFact of="name" />
         </>
       }
     >
@@ -66,17 +67,27 @@ export default function PrivacyPage() {
       <Section id="third-parties" title="บริการภายนอกที่ได้รับข้อมูล">
         <ul>
           <li>
-            <strong>Cloudflare Turnstile</strong> ตรวจว่าไม่ใช่บอทตอนสมัคร ขออีเมลยืนยัน และลืมรหัสผ่าน
-            โดยได้รับหมายเลข IP ของคุณ
+            <strong>Cloudflare</strong> รับส่งข้อมูลระหว่างคุณกับเว็บนี้ จึงเห็นหมายเลข IP และคำขอของคุณ
+          </li>
+          {!PUBLIC_WITHOUT_KEYS && (
+            <>
+              <li>
+                <strong>Cloudflare Turnstile</strong> ตรวจว่าไม่ใช่บอทตอนสมัคร ขออีเมลยืนยัน และลืมรหัสผ่าน
+                โดยได้รับหมายเลข IP ของคุณ
+              </li>
+              <li>
+                <strong>Google Safe Browsing</strong> ตรวจว่าลิงก์ปลายทางอันตรายหรือไม่
+                โดยได้รับที่อยู่ลิงก์ปลายทาง
+              </li>
+            </>
+          )}
+          <li>
+            {EMAIL_OFF
+              ? 'ตอนนี้เว็บไม่ส่งอีเมล จึงไม่มีบริการส่งอีเมลที่ได้รับข้อมูลของคุณ'
+              : 'บริการส่งอีเมล ได้รับอีเมลของคุณและเนื้อหาอีเมลที่ส่ง'}
           </li>
           <li>
-            <strong>Google Safe Browsing</strong> ตรวจว่าลิงก์ปลายทางอันตรายหรือไม่ โดยได้รับที่อยู่ลิงก์ปลายทาง
-          </li>
-          <li>
-            บริการส่งอีเมล ได้รับอีเมลของคุณและเนื้อหาอีเมลที่ส่ง: <ToFill>ชื่อบริการส่งอีเมล</ToFill>
-          </li>
-          <li>
-            ผู้ให้บริการเซิร์ฟเวอร์และฐานข้อมูล: <ToFill>ชื่อผู้ให้บริการและประเทศที่เก็บข้อมูล</ToFill>
+            ผู้ให้บริการเซิร์ฟเวอร์และฐานข้อมูล: <OwnerFact of="hosting" />
           </li>
         </ul>
       </Section>
@@ -92,17 +103,19 @@ export default function PrivacyPage() {
             ข้อมูลคลิกที่ระบบประมวลผลไม่สำเร็จอาจค้างอยู่ในคิวงานของระบบ (ไม่เกิน 1,000 รายการล่าสุด) จนกว่าจะถูกแทนที่
           </li>
           <li>
-            ข้อมูลสำรอง: <ToFill>มีการสำรองข้อมูลหรือไม่ และเก็บนานเท่าไร</ToFill>
+            ข้อมูลสำรองแบบเข้ารหัสทำทุกวันและเก็บบนเซิร์ฟเวอร์ราว 15 วัน
+            ข้อมูลที่ลบแล้วจึงยังอยู่ในสำเนาเก่าจนกว่าสำเนานั้นจะหมดอายุ
           </li>
         </ul>
       </Section>
 
       <Section id="rights" title="สิทธิของคุณและการติดต่อ">
         <p>
-          สิทธิตามกฎหมายคุ้มครองข้อมูลส่วนบุคคล: <ToFill>กฎหมายที่ใช้ ฐานการประมวลผล และวิธีขอใช้สิทธิ</ToFill>
+          เราใช้ข้อมูลเพื่อให้บริการที่คุณสมัครใช้ ทำสถิติให้เจ้าของลิงก์ และป้องกันการใช้งานผิดปกติ คุณขอดู แก้ไข
+          หรือลบข้อมูลของคุณได้ผ่านช่องทางติดต่อด้านล่าง กฎหมายที่ใช้: <OwnerFact of="law" />
         </p>
         <p>
-          ติดต่อเรื่องข้อมูลส่วนตัว: <ToFill>ช่องทางติดต่อ</ToFill>
+          ติดต่อเรื่องข้อมูลส่วนตัว: <OwnerFact of="contact" />
         </p>
       </Section>
     </LegalPage>

@@ -3,6 +3,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import type { Response } from 'express';
 import type { Connection } from 'mongoose';
 import type { Redis } from 'ioredis';
+import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { REDIS } from '../redis/redis.tokens';
 
 const CHECK_TIMEOUT_MS = 1000;
@@ -11,6 +12,9 @@ export interface HealthBody {
   status: 'ok' | 'degraded' | 'down';
   mongo: 'up' | 'down';
   redis: 'up' | 'down';
+  /** So check-public.sh can tell whether API and web build agree. The web pages say the same. */
+  captcha: 'on' | 'off';
+  email: 'on' | 'off';
 }
 
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -29,6 +33,7 @@ export class HealthController {
   constructor(
     @InjectConnection() private readonly mongo: Connection,
     @Inject(REDIS) private readonly redis: Redis,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Get()
@@ -38,6 +43,8 @@ export class HealthController {
       status: !mongo ? 'down' : redis ? 'ok' : 'degraded',
       mongo: mongo ? 'up' : 'down',
       redis: redis ? 'up' : 'down',
+      captcha: this.config.turnstileSecret === null ? 'off' : 'on',
+      email: this.config.mailProvider === 'none' ? 'off' : 'on',
     };
     res.setHeader('Cache-Control', 'no-store');
     res.status(mongo ? 200 : 503).json(body);

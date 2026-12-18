@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Captcha } from '@/components/captcha';
 import { authApi } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
+import { EMAIL_OFF } from '@/lib/env';
 import { useAuth } from '@/lib/auth/auth-provider';
 import { useReturnFocus } from '@/lib/use-return-focus';
 
@@ -16,7 +17,7 @@ export function VerifyBanner() {
   const [error, setError] = useState<string | null>(null);
   const retryRef = useReturnFocus(error !== null);
 
-  if (!user || user.emailVerified) return null;
+  if (EMAIL_OFF || !user || user.emailVerified) return null;
 
   const send = async (captchaToken: string | null) => {
     if (!captchaToken) return;

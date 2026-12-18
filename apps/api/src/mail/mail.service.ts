@@ -23,6 +23,15 @@ export class ConsoleMailService extends MailService {
   }
 }
 
+/** MAIL_PROVIDER=none. AuthService asks for no mail then; anything else is dropped, tokens unlogged. */
+export class NoMailService extends MailService {
+  private readonly logger = new Logger('Mail');
+
+  async send(m: MailMessage): Promise<void> {
+    this.logger.warn(`[${m.kind}] dropped: MAIL_PROVIDER=none`);
+  }
+}
+
 /** Keeps mail in memory so tests can read the link. Never used in production (config refuses it). */
 @Injectable()
 export class InMemoryMailService extends MailService {

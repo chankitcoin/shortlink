@@ -79,7 +79,9 @@ describe('protections', () => {
   it('CAPTCHA passes only in local-only mode, and asks nobody', async () => {
     const fetchSpy = jest.spyOn(globalThis, 'fetch');
     expect(await verify(loadConfig(local))).toBe(true);
-    expect(await verify({ turnstileSecret: null, localOnly: false })).toBe(false);
+    expect(
+      await verify({ turnstileSecret: null, localOnly: false, publicWithoutKeys: false }),
+    ).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

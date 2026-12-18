@@ -2,6 +2,7 @@
 
 import { CircleAlert, CircleCheck } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { EMAIL_OFF } from '@/lib/env';
 import { useAuth } from '@/lib/auth/auth-provider';
 import { bangkokDate, formatLongDate } from '@/lib/dates';
 import { DeleteAccountCard } from './delete-account-card';
@@ -27,13 +28,15 @@ export function SettingsView() {
             <Info label="อีเมล">
               {user.email}
               {/* Only the icon has the status colour: as small text it is below 4.5:1 on this card. */}
-              <span className="mt-1 flex items-center gap-1.5 text-sm">
-                <VerifiedIcon
-                  className={`size-4 shrink-0 ${user.emailVerified ? 'text-success' : 'text-warning'}`}
-                  aria-hidden="true"
-                />
-                {user.emailVerified ? 'ยืนยันแล้ว' : 'ยังไม่ได้ยืนยัน'}
-              </span>
+              {(user.emailVerified || !EMAIL_OFF) && (
+                <span className="mt-1 flex items-center gap-1.5 text-sm">
+                  <VerifiedIcon
+                    className={`size-4 shrink-0 ${user.emailVerified ? 'text-success' : 'text-warning'}`}
+                    aria-hidden="true"
+                  />
+                  {user.emailVerified ? 'ยืนยันแล้ว' : 'ยังไม่ได้ยืนยัน'}
+                </span>
+              )}
             </Info>
             <Info label="สมัครเมื่อ">{formatLongDate(bangkokDate(new Date(user.createdAt)))}</Info>
           </dl>
