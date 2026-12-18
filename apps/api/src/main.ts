@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
-import { configureApp } from './app.setup';
+import { configureApp, listen } from './app.setup';
 import { loadConfig } from './config/app-config';
 import { initErrorReporting } from './observability/error-reporting';
 
@@ -14,8 +14,10 @@ async function bootstrap(): Promise<void> {
     bodyParser: false,
   });
   configureApp(app, config);
-  await app.listen(config.port);
-  new Logger('Bootstrap').log(`API listening on :${config.port} (${config.nodeEnv})`);
+  await listen(app, config);
+  new Logger('Bootstrap').log(
+    `API listening on ${config.host ?? '*'}:${config.port} (${config.nodeEnv})`,
+  );
 }
 
 void bootstrap();

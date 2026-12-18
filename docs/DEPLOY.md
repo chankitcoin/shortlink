@@ -65,14 +65,36 @@ There is no scheduled backup. A scheduled job needs the owner's approval and a s
 - Data: restore from the last encrypted backup into a temporary DB, compare, then decide.
 - DNS: delete the two new records.
 
-## Client IP and TRUST_PROXY (decide before opening to the public)
+## Client IP and TRUST_PROXY
 
-The API reads the client IP from `X-Forwarded-For` using `TRUST_PROXY` = number of proxies. Render's public `onrender.com` address is reachable directly (1 hop); through Vercel's rewrite it is 2 hops. A single number cannot be right for both:
+Per-IP limits (login lock, auth limit, redirect limit), the captcha check and the stored visitor hash all use one function, `clientIp()` in the API. The web server uses no IP itself.
 
-- `TRUST_PROXY=2`: via Vercel correct, but a client calling the Render URL directly can write its own `X-Forwarded-For` entry and get a new identity per request, which bypasses the login lock and the redirect rate limit.
-- `TRUST_PROXY=1` (what `render.yaml` sets): safe against spoofing, but behind the Vercel rewrite every user looks like Vercel's address, so per-IP limits and unique-visitor counts collapse onto a few IPs.
+**Self-hosted behind a Cloudflare Tunnel (the chosen setup).** Visitor → Cloudflare → `cloudflared` → Next on `127.0.0.1` → rewrite → API on `127.0.0.1`:
 
-Options for the owner: block direct access to the API (e.g. Render private networking, or a shared secret header from the rewrite checked by a proxy), serve short links from the API host directly, or put Cloudflare in front of the API. Until one is chosen, staging only, no real users. Verify with two different networks (step 7).
+| Variable      | Process | Value                   | Why                                                                             |
+| ------------- | ------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `TRUST_PROXY` | API     | `loopback`              | Believe `X-Forwarded-For` only from this machine, up to the first other address |
+| `API_HOST`    | API     | empty (= `127.0.0.1`)   | Nobody outside this machine can call the API directly                           |
+| `WEB_HOST`    | Web     | empty (= `127.0.0.1`)   | Nobody can reach Next without passing Cloudflare                                |
+| `API_URL`     | Web     | `http://127.0.0.1:4000` | Read at build time; use the real API port                                       |
+
+How it works:
+
+- Cloudflare [appends](https://developers.cloudflare.com/fundamentals/reference/http-headers/#x-forwarded-for) the visitor's address to an `X-Forwarded-For` the visitor sent, so the **last** entry is the real one and everything before it may be invented. `cloudflared` does not touch the header (read in its source), and Next's rewrites pass it on unchanged for `/api/*` and `/:code` (measured with Next 15.5.31).
+- With `loopback` the API walks the list from the right and stops at the first address that is not this machine: the entry Cloudflare added.
+- A number would depend on an exact hop count. `1` gives the same answer today, but believes whoever connects, also if the API port is ever opened; `2` takes the entry the visitor wrote. `loopback` ignores the header when the connection is not from this machine.
+- `CF-Connecting-IP` is not read. It holds the same address, but needs code of its own, and the Cloudflare page does not say what happens when a visitor sends it.
+
+**Keep it true:**
+
+- Never set `WEB_HOST` or `API_HOST` to another address here, and point the tunnel only at the web port. A visitor who reaches Next without Cloudflare can write any IP.
+- No other proxy (e.g. nginx) on this machine may forward outside traffic to these ports.
+- In Cloudflare, leave [Pseudo IPv4](https://developers.cloudflare.com/network/pseudo-ipv4/) off "Overwrite Headers": it replaces IPv6 addresses with made-up IPv4 ones. Leave the "Remove visitor IP headers" transform off.
+- If the header ever goes missing, all visitors look like `127.0.0.1` and share one limit: people get 429, but nobody gets around a limit.
+
+Check after the tunnel is up, before real users: from two networks (one with IPv6), use up the login limit on the first (11 wrong logins in a minute → 429), also with an invented `X-Forwarded-For`; the second network must still get 401.
+
+**Render and Vercel (`render.yaml`, not used now).** The API's public address takes 1 proxy and the Vercel path 2, so no single number is right for both. `render.yaml` keeps `1`: safe against invented addresses, but all visitors through Vercel share a few IPs. It needs another answer before real users. It also sets `API_HOST=0.0.0.0`, because Render connects from outside the container.
 
 ## Known gaps
 

@@ -20,6 +20,12 @@ export function refusePrototypeKeys(key: string, value: unknown): unknown {
   return value;
 }
 
+/** Listens on `config.host`, or on every interface when it is not set (dev, CI). */
+export async function listen(app: INestApplication, config: AppConfig): Promise<void> {
+  if (config.host) await app.listen(config.port, config.host);
+  else await app.listen(config.port);
+}
+
 /** Everything main.ts and the integration tests share, so tests run the real HTTP stack. */
 export function configureApp(app: INestApplication, config: AppConfig): void {
   const express = app as NestExpressApplication;

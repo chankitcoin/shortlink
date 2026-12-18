@@ -51,6 +51,9 @@ services:
       # SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM (add them as sync: false once a provider is approved).
       - key: MAIL_PROVIDER
         sync: false
+      # Production listens on 127.0.0.1 by default; Render's proxy comes from outside the container.
+      - key: API_HOST
+        value: 0.0.0.0
       # Number of proxies in front of the API. The API refuses TRUST_PROXY=true in production. Render's own
       # proxy is 1 hop, and its public onrender.com URL is reachable directly, so 1 is the only safe value
       # until direct access is blocked (docs/DEPLOY.md, "Client IP and TRUST_PROXY").
