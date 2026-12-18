@@ -15,3 +15,6 @@ coverage/
 .DS_Store
 *.pem
 *.key
+.tools/
+load-results/
+backups/

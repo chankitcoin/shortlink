@@ -19,7 +19,10 @@
     "dev:stack": "node scripts/dev-stack.mjs",
     "check:uri": "node scripts/assert-safe-uri.mjs",
     "test:e2e": "npm run test:e2e --workspace @shortlink/web --if-present",
-    "test:e2e:full": "npm run test:e2e:full --workspace @shortlink/web --if-present"
+    "test:e2e:full": "npm run test:e2e:full --workspace @shortlink/web --if-present",
+    "load": "node scripts/load/run.mjs",
+    "load:search": "node scripts/load/search.mjs",
+    "load:install": "bash scripts/load/install-k6.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

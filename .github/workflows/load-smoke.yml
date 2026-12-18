@@ -1,0 +1,57 @@
+# k6 smoke for the redirect (docs/test-plan.md §5): 20 RPS for 30 s, 0 errors, p95 < 200 ms.
+# Guards against regressions only; real numbers come from `npm run load` (docs/LOAD-TEST.md).
+# Runs on PRs that touch the redirect or the load files. Not a required check. Never deploys.
+name: Load smoke
+on:
+  pull_request:
+    paths:
+      - 'apps/api/src/redirect/**'
+      - 'apps/api/src/redis/**'
+      - 'apps/api/src/clicks/**'
+      - 'load/**'
+      - 'scripts/load/**'
+      - '.github/workflows/load-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1})'"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      LOAD_MONGODB_URI: mongodb://localhost:27017/shortlink_load
+      LOAD_REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace @shortlink/shared --workspace @shortlink/api
+      - run: node scripts/load/run.mjs smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-smoke-report
+          path: load-results/
+          if-no-files-found: ignore
