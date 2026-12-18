@@ -1,4 +1,5 @@
 import { normalizeDomain } from '../common/domain';
+import { loadSmtpConfig, SmtpConfig } from '../mail/smtp-config';
 import { ConfigError } from './config-error';
 import { envInt } from './env-number';
 
@@ -27,7 +28,9 @@ export interface AppConfig {
   refreshTokenSecret: string;
   ipHashSecret: string;
   turnstileSecret: string;
-  mailProvider: 'console' | 'memory';
+  mailProvider: 'console' | 'memory' | 'smtp';
+  /** Set only when mailProvider is 'smtp'. */
+  smtp: SmtpConfig | null;
   /** Google Safe Browsing v4 key. null (dev/test only) = no real lookup, every URL counts as safe. */
   safeBrowsingApiKey: string | null;
   /** Extra blocked domains (subdomains included), from URL_BLOCKLIST, normalised to ASCII lower-case. */
@@ -118,12 +121,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const mailProvider = (env.MAIL_PROVIDER || (isProduction ? '' : 'console')) as
     AppConfig['mailProvider'] | '';
   if (!mailProvider) {
-    throw new ConfigError('MAIL_PROVIDER must be set in production (no provider approved yet)');
+    throw new ConfigError('MAIL_PROVIDER must be set in production');
   }
-  if (!['console', 'memory'].includes(mailProvider)) {
+  if (!['console', 'memory', 'smtp'].includes(mailProvider)) {
     throw new ConfigError(`MAIL_PROVIDER "${mailProvider}" is not supported`);
   }
-  if (isProduction && mailProvider !== 'console') {
+  if (isProduction && mailProvider === 'memory') {
     throw new ConfigError('MAIL_PROVIDER=memory is for tests only');
   }
 
@@ -157,6 +160,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ipHashSecret,
     turnstileSecret,
     mailProvider,
+    smtp: mailProvider === 'smtp' ? loadSmtpConfig(env) : null,
     safeBrowsingApiKey,
     urlBlocklist: parseBlocklist(env.URL_BLOCKLIST),
     trustProxy: trustProxy(env.TRUST_PROXY, isProduction),

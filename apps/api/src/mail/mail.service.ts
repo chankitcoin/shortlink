@@ -1,5 +1,4 @@
-import { Global, Injectable, Logger, Module } from '@nestjs/common';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { Injectable, Logger } from '@nestjs/common';
 
 export interface MailMessage {
   to: string;
@@ -9,8 +8,9 @@ export interface MailMessage {
   kind: 'verify-email' | 'password-reset' | 'duplicate-signup';
 }
 
-/** ARCHITECTURE §4: dev logs mail, prod uses a provider the user approves later. */
+/** ARCHITECTURE §4: dev logs mail, production sends it over SMTP (SmtpMailService). */
 export abstract class MailService {
+  /** Resolves when the mail is accepted for sending, which is not yet a delivery. */
   abstract send(message: MailMessage): Promise<void>;
 }
 
@@ -40,19 +40,3 @@ export class InMemoryMailService extends MailService {
     this.sent.length = 0;
   }
 }
-
-@Global()
-@Module({
-  providers: [
-    ConsoleMailService,
-    InMemoryMailService,
-    {
-      provide: MailService,
-      inject: [APP_CONFIG, ConsoleMailService, InMemoryMailService],
-      useFactory: (c: AppConfig, consoleMail: ConsoleMailService, memory: InMemoryMailService) =>
-        c.mailProvider === 'memory' ? memory : consoleMail,
-    },
-  ],
-  exports: [MailService, InMemoryMailService],
-})
-export class MailModule {}

@@ -74,7 +74,7 @@ Stats ทุกตัวแบ่งวันตาม Asia/Bangkok; ช่ว�
 - Secrets อยู่ใน env เท่านั้น (`.env.example` มีแต่ชื่อตัวแปร), ห้าม commit
 
 ## 7) Environment variables (ชื่อเท่านั้น)
-`MONGODB_URI, REDIS_URL, JWT_ACCESS_SECRET, REFRESH_TOKEN_SECRET, IP_HASH_SECRET, TURNSTILE_SECRET, SAFE_BROWSING_API_KEY, MAIL_PROVIDER_*, APP_URL, API_URL`
+`MONGODB_URI, REDIS_URL, JWT_ACCESS_SECRET, REFRESH_TOKEN_SECRET, IP_HASH_SECRET, TURNSTILE_SECRET, SAFE_BROWSING_API_KEY, MAIL_PROVIDER, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, APP_URL, API_URL`
 Dev ใช้ Turnstile test keys และ mock Safe Browsing ได้
 
 ## 8) Definition of Done (ทุกงาน)

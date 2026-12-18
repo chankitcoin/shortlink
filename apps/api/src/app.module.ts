@@ -5,7 +5,7 @@ import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './redis/redis.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { CaptchaModule } from './captcha/captcha';
-import { MailModule } from './mail/mail.service';
+import { MailModule } from './mail/mail.module';
 import { AuthModule } from './auth/auth.module';
 import { LinksModule } from './links/links.module';
 import { RedirectModule } from './redirect/redirect.module';
