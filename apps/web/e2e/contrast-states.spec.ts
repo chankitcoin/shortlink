@@ -153,11 +153,21 @@ async function openApp(page: Page, path: string) {
   await login(page, DEMO);
 }
 
+/** The page behind a mailed link: a form that asks for the sign-up password. */
+const VERIFY_EMAIL = '/auth/verify-email?token=valid-token';
+
 test.describe('contrast of states (UI-A11Y-02/03)', () => {
   test.setTimeout(180_000);
 
   test('public pages: hover, focus and field borders', async ({ page }) => {
-    for (const path of ['/', '/login', '/register', '/auth/forgot-password', '/privacy']) {
+    for (const path of [
+      '/',
+      '/login',
+      '/register',
+      '/auth/forgot-password',
+      VERIFY_EMAIL,
+      '/privacy',
+    ]) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await installMeter(page);
@@ -165,34 +175,39 @@ test.describe('contrast of states (UI-A11Y-02/03)', () => {
     }
   });
 
-  test('a form with errors: messages and red borders', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
-    const invalid = page.locator('[aria-invalid="true"]');
-    await expect(invalid).toHaveCount(2);
-    await installMeter(page);
-    const low = await page
-      .locator('form')
-      .evaluate((n) => window.__contrast.lowText(n as HTMLElement));
-    expect.soft(low).toEqual([]);
-    for (const field of await invalid.all()) {
-      const { edge, red } = await field.evaluate((n) => {
-        const probe = document.createElement('i');
-        probe.style.color = 'hsl(var(--destructive))';
-        document.body.append(probe);
-        const destructive = getComputedStyle(probe).color;
-        probe.remove();
-        const border = getComputedStyle(n).borderTopColor;
-        return {
-          edge: window.__contrast.against(border, n.parentElement),
-          red: border === destructive,
-        };
-      });
-      expect.soft(red, 'the border shows the error').toBe(true);
-      expect.soft(edge).toBeGreaterThanOrEqual(3);
-    }
-    await checkControls(page, page.locator('form'), '/login with errors');
-  });
+  for (const { path, submit, fields } of [
+    { path: '/login', submit: 'เข้าสู่ระบบ', fields: 2 },
+    { path: VERIFY_EMAIL, submit: 'ยืนยันอีเมล', fields: 1 },
+  ]) {
+    test(`${path} with errors: messages and red borders`, async ({ page }) => {
+      await page.goto(path);
+      await page.getByRole('button', { name: submit, exact: true }).click();
+      const invalid = page.locator('[aria-invalid="true"]');
+      await expect(invalid).toHaveCount(fields);
+      await installMeter(page);
+      const low = await page
+        .locator('form')
+        .evaluate((n) => window.__contrast.lowText(n as HTMLElement));
+      expect.soft(low).toEqual([]);
+      for (const field of await invalid.all()) {
+        const { edge, red } = await field.evaluate((n) => {
+          const probe = document.createElement('i');
+          probe.style.color = 'hsl(var(--destructive))';
+          document.body.append(probe);
+          const destructive = getComputedStyle(probe).color;
+          probe.remove();
+          const border = getComputedStyle(n).borderTopColor;
+          return {
+            edge: window.__contrast.against(border, n.parentElement),
+            red: border === destructive,
+          };
+        });
+        expect.soft(red, 'the border shows the error').toBe(true);
+        expect.soft(edge).toBeGreaterThanOrEqual(3);
+      }
+      await checkControls(page, page.locator('form'), `${path} with errors`);
+    });
+  }
 
   test('signed-in pages, menu and dialogs', async ({ page }) => {
     await openApp(page, '/app');
