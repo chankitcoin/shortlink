@@ -142,6 +142,20 @@ describeApi('Auth API', () => {
       );
     });
 
+    it('SEC-EV-02/03: a token is at least 128 bits, unique, and verifies only its own account', async () => {
+      const [a, b] = [uniqueEmail(), uniqueEmail()];
+      await register(ctx, { email: a });
+      await register(ctx, { email: b });
+      const token = ctx.mail.lastToken(a, /^verify-email/);
+      expect(Buffer.from(token, 'base64url').length).toBeGreaterThanOrEqual(16);
+      expect(ctx.mail.lastToken(b, /^verify-email/)).not.toBe(token);
+      expect((await ctx.http.post(api('/auth/verify-email')).send({ token })).status).toBe(204);
+      const verified = async (email: string) =>
+        (await ctx.db.collection('users').findOne({ email }))?.emailVerified;
+      expect(await verified(a)).toBe(true);
+      expect(await verified(b)).toBe(false);
+    });
+
     it('API-VER-02: expired token -> 400 TOKEN_EXPIRED', async () => {
       const email = uniqueEmail();
       await register(ctx, { email });

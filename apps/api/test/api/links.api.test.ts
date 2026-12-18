@@ -1,5 +1,6 @@
 /** Links API (test-plan §2.7–2.9, ARCHITECTURE §5, §6, §9.3–9.6, §10). */
 import { FORBIDDEN_ALIASES, RANDOM_CODE_REGEX, RESERVED_ALIASES } from '@shortlink/shared';
+import * as codeGenerator from '../../src/links/code-generator';
 import {
   FEATURES,
   api,
@@ -222,6 +223,35 @@ describeApi('Links API', () => {
       );
       expect(results.every((r) => r.status === 201)).toBe(true);
       expect(new Set(results.map((r) => r.body.link.code)).size).toBe(25);
+    });
+
+    describe('API-LNK-15b: random code collisions', () => {
+      let codes: jest.SpiedFunction<typeof codeGenerator.randomCode>;
+      beforeEach(() => {
+        codes = jest.spyOn(codeGenerator, 'randomCode');
+      });
+      afterEach(() => codes.mockRestore());
+
+      it('4 collisions, then a free code -> 201 with the fifth', async () => {
+        await mustCreateLink(ctx, alice, { alias: 'taken01' });
+        for (let i = 0; i < 4; i += 1) codes.mockReturnValueOnce('taken01');
+        codes.mockReturnValueOnce('free001');
+        const res = await createLink(ctx, alice, { originalUrl: 'https://example.com/15b' });
+        expect(res.status).toBe(201);
+        expect(res.body.link.code).toBe('free001');
+        expect(codes).toHaveBeenCalledTimes(5);
+      });
+
+      it('only collisions -> 503 SERVICE_UNAVAILABLE, no link stored', async () => {
+        await mustCreateLink(ctx, alice, { alias: 'taken01' });
+        codes.mockReturnValue('taken01');
+        expectError(
+          await createLink(ctx, alice, { originalUrl: 'https://example.com/15b' }),
+          503,
+          'SERVICE_UNAVAILABLE',
+        );
+        expect(await ctx.db.collection('links').countDocuments({})).toBe(1);
+      });
     });
 
     it.each([

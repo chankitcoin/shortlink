@@ -32,8 +32,8 @@ function srcMatches(re: RegExp): boolean {
 export const API_PREFIX = '/api/v1';
 /** Redirect route on the API (ARCHITECTURE §5 `GET /r/:code`). Override if the prefix decision changes. */
 export const REDIRECT_BASE = process.env.API_TEST_REDIRECT_BASE ?? `${API_PREFIX}/r`;
-/** Phase gate: endpoints delivered in phase 3 (stats, QR) are tested from API_TEST_PHASE=3. */
-export const PHASE = Number(process.env.API_TEST_PHASE ?? 2);
+/** Phase gate: endpoints delivered in phase 3 (stats, QR) are tested from API_TEST_PHASE=3 (now the default). */
+export const PHASE = Number(process.env.API_TEST_PHASE ?? 3);
 
 export const APP_URL = 'https://short.macdev.online';
 export const CAPTCHA_OK = 'test-captcha-pass';
