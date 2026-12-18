@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { normalizeDomain } from '../common/domain';
 import { loadSmtpConfig, SmtpConfig } from '../mail/smtp-config';
 import { ConfigError } from './config-error';
@@ -26,6 +27,8 @@ export interface AppConfig {
   nodeEnv: string;
   isProduction: boolean;
   port: number;
+  /** Address to listen on. undefined = every network interface (the default outside production). */
+  host?: string;
   appUrl: string;
   apiUrl: string;
   /** Host of short links (self-reference check, shortUrl). */
@@ -78,6 +81,18 @@ function requireHttps(name: string, origin: string): void {
   if (u.protocol !== 'https:' && !LOOPBACK_HOSTS.has(u.hostname)) {
     throw new ConfigError(`${name} must use https in production`);
   }
+}
+
+/**
+ * Production listens on this machine only, so the one way in is our own web server: nobody can call
+ * the API directly with an X-Forwarded-For of their choice. Anything wider must be asked for.
+ */
+function listenHost(raw: string | undefined, prod: boolean): string | undefined {
+  if (!raw) return prod ? '127.0.0.1' : undefined;
+  if (raw !== 'localhost' && !isIP(raw)) {
+    throw new ConfigError('API_HOST must be an IP address to listen on (e.g. 127.0.0.1)');
+  }
+  return raw;
 }
 
 function trustProxy(raw: string | undefined, prod: boolean): AppConfig['trustProxy'] {
@@ -155,6 +170,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     nodeEnv,
     isProduction,
     port: envInt('PORT', 4000, { min: 0, max: 65_535 }, env),
+    host: listenHost(env.API_HOST, isProduction),
     appUrl,
     apiUrl,
     shortHost: new URL(appUrl).hostname,
