@@ -96,12 +96,12 @@ export function LinkDetail() {
         <h1 className="min-w-0 truncate text-2xl font-semibold">{data.code}</h1>
         <LinkStatusBadge link={data} />
       </div>
-      {data.title && <p className="text-muted-foreground">{data.title}</p>}
+      {data.title && <p className="break-words text-muted-foreground">{data.title}</p>}
 
       {notice && <Alert variant="success">{notice}</Alert>}
       {error && <Alert variant="error">{error}</Alert>}
 
-      <div className="grid gap-4 md:grid-cols-[1fr_280px]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_280px]">
         <Card className="flex flex-col gap-3">
           <p className="text-lg font-semibold break-all" data-testid="short-url">
             {data.shortUrl}
@@ -205,7 +205,7 @@ function LinkStatsSection({ id }: { id: string }) {
           <Card>
             <DailyChart series={data.series} />
           </Card>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Card>
               <h3 className="mb-3 text-lg font-semibold">ประเทศ</h3>
               <BreakdownBars
