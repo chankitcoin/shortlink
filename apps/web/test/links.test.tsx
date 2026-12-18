@@ -114,6 +114,39 @@ describe('LinksPage', () => {
     expect(create).toHaveAccessibleDescription('ยืนยันอีเมลก่อนจึงจะสร้างลิงก์ได้');
   });
 
+  it('UI-ERR-02: previews the short link in lower case and announces it once typing stops', async () => {
+    renderSignedIn(<LinksPage />);
+    await table();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'สร้างลิงก์ใหม่' }));
+    const dialog = await screen.findByRole('dialog', { name: 'สร้างลิงก์ใหม่' });
+    const alias = within(dialog).getByLabelText('ชื่อลิงก์สั้น (ไม่บังคับ)');
+    const preview = within(dialog).getByTestId('alias-preview');
+    const status = within(dialog).getByRole('status');
+    expect(alias).toHaveAccessibleDescription(/ยาว 3–32 ตัว/);
+    expect(preview).toHaveTextContent(`ลิงก์สั้น: ${window.location.origin}/…`);
+
+    const spoken: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (status.textContent) spoken.push(status.textContent);
+    });
+    observer.observe(status, { childList: true, characterData: true, subtree: true });
+    await user.type(alias, 'Promo');
+    expect(preview).toHaveTextContent(`${window.location.origin}/promo`);
+    const sentence = `ลิงก์สั้นจะเป็น ${window.location.origin}/promo`;
+    await waitFor(() => expect(status).toHaveTextContent(sentence), { timeout: 3000 });
+    observer.disconnect();
+    expect(spoken).toEqual([sentence]); // not once per letter
+
+    // Names that cannot be saved get no preview: too short, bad characters, reserved.
+    for (const bad of ['ab', 'โปรโม', 'Login']) {
+      await user.clear(alias);
+      await user.type(alias, bad);
+      expect(preview).toHaveTextContent(`${window.location.origin}/…`);
+      expect(status).toBeEmptyDOMElement();
+    }
+  });
+
   it('creates a link and shows it with a copy button', async () => {
     renderSignedIn(<LinksPage />);
     await table();
