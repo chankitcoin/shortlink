@@ -10,6 +10,7 @@
  *   that the browser reaches for http://dest.e2e.test via --host-resolver-rules.
  *   POST /safe-browsing?state=up|down|unsafe sets the fake Safe Browsing answer for dest.e2e.test;
  *   POST /safety-recheck runs the real re-check job once (flagged → ok or blocked).
+ *   GET /refreshes?token= → { count }: how many POST /auth/refresh calls arrived with that cookie.
  *
  * Run: npx ts-node --transpile-only test/e2e-server/server.ts (from apps/api)
  */
@@ -35,6 +36,14 @@ async function main() {
   };
   await ctx.app.listen(API_PORT, '127.0.0.1');
 
+  // What really arrived: WebKit does not show the Cookie header of an intercepted request.
+  const refreshes = new Map<string, number>();
+  (ctx.app.getHttpServer() as http.Server).prependListener('request', (req) => {
+    if (req.method !== 'POST' || !req.url?.endsWith('/auth/refresh')) return;
+    const token = /refresh_token=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
+    if (token) refreshes.set(token, (refreshes.get(token) ?? 0) + 1);
+  });
+
   const mailbox = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     if (req.method === 'GET' && url.pathname === '/landing') {
@@ -58,6 +67,11 @@ async function main() {
           (r) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(r)),
           (err: Error) => res.writeHead(500).end(err.message),
         );
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/refreshes') {
+      const count = refreshes.get(url.searchParams.get('token') ?? '') ?? 0;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ count }));
       return;
     }
     if (req.method !== 'GET' || url.pathname !== '/mail/last') {

@@ -54,12 +54,10 @@ test('E2E-11 two tabs refreshing with the same token both stay signed in', async
   // Hold both refresh requests until both are in flight, so they carry the same cookie:
   // one rotates the token, the other uses it again inside the grace window.
   const held: Array<() => Promise<void>> = [];
-  const sent: string[] = [];
+  const shared = await refreshCookie(context);
   let release!: () => void;
   const bothIn = new Promise<void>((r) => (release = r));
   await context.route(REFRESH, async (route) => {
-    const cookie = (await route.request().allHeaders())['cookie'] ?? '';
-    sent.push(/refresh_token=([^;]+)/.exec(cookie)?.[1] ?? '');
     held.push(() => route.continue());
     if (held.length === 2) release();
     await bothIn;
@@ -73,9 +71,11 @@ test('E2E-11 two tabs refreshing with the same token both stay signed in', async
   await Promise.all([page.reload(), tab2.reload()]);
   await expectSignedIn(page);
   await expectSignedIn(tab2);
-  expect(sent).toHaveLength(2);
-  expect(sent[0]).not.toBe('');
-  expect(sent[1], 'both tabs sent the same refresh token').toBe(sent[0]);
+  // Counted by the E2E server, so it is the cookie that was really sent, in every browser.
+  const arrived = await request.get(
+    `${process.env.E2E_MAIL_URL}/refreshes?token=${encodeURIComponent(shared.value)}`,
+  );
+  expect(await arrived.json(), 'both tabs sent the same refresh token').toEqual({ count: 2 });
   await expect.poll(() => statuses).toEqual([200, 200]);
 
   // The session is still usable afterwards, one tab at a time.
