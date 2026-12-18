@@ -87,3 +87,8 @@ Options for the owner: block direct access to the API (e.g. Render private netwo
   compiling Redis or downloading MongoDB during install (install went from minutes to about 30 s).
 - Checked in a clean `git archive` copy: install, API build, boot with production settings and `/api/v1/health`
   answers 200; the web build command from `vercel.json` also passes. Not tried on the real platforms.
+
+## Optional error reporting (Sentry, from #34)
+
+`SENTRY_DSN` (API, on Render) and `NEXT_PUBLIC_SENTRY_DSN` (web, on Vercel, read at build time) are optional. Empty
+means off: nothing is loaded or sent. Creating a Sentry project is a sign-up, so it needs the owner's approval first.
