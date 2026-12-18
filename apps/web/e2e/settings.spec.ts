@@ -55,6 +55,55 @@ test.describe('settings', () => {
     await expect(page.getByRole('button', { name: `เปลี่ยนธีม (ตอนนี้: ${target})` })).toBeVisible();
   });
 
+  test('an unselected theme radio is an empty ring in the field border colour', async ({
+    page,
+  }) => {
+    await openSettings(page);
+    const main = page.getByRole('main');
+    const field = await main
+      .getByLabel('ยืนยันด้วยรหัสผ่าน')
+      .evaluate((el) => getComputedStyle(el).borderTopColor);
+    for (const name of ['สว่าง', 'มืด']) {
+      const radio = main.getByRole('radio', { name });
+      await expect(radio).not.toBeChecked();
+      // Native radios ignore these and paint their own fill, grey in Dark.
+      await expect(radio).toHaveCSS('appearance', 'none');
+      await expect(radio).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(radio).toHaveCSS('border-top-color', field);
+    }
+  });
+
+  test('cards line up with the header content, no overflow at 375, 768 and 1440 px', async ({
+    page,
+  }) => {
+    await openSettings(page);
+    const cards = page.getByRole('main').locator('section').locator('..');
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const header = await page
+        .getByRole('banner')
+        .locator('> div')
+        .evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return {
+            left: box.left + parseFloat(cs.paddingLeft),
+            right: box.right - parseFloat(cs.paddingRight),
+          };
+        });
+      await expect(cards).toHaveCount(2);
+      for (const card of await cards.all()) {
+        const box = (await card.boundingBox())!;
+        expect(Math.abs(box.x - header.left), `left edge at ${width}px`).toBeLessThan(1);
+        expect(Math.abs(box.x + box.width - header.right), `right edge at ${width}px`).toBeLessThan(
+          1,
+        );
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(overflow, `overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('delete account: wrong password, then success → landing page', async ({ page }) => {
     await deleteFlow(page);
   });

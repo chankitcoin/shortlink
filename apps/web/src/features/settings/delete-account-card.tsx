@@ -77,7 +77,7 @@ export function DeleteAccountCard() {
             <li>ชื่อลิงก์ที่เคยใช้จะนำกลับมาใช้ใหม่ไม่ได้ แม้สมัครใหม่</li>
           </ul>
         </div>
-        <form onSubmit={askToConfirm} noValidate className="space-y-4">
+        <form onSubmit={askToConfirm} noValidate className="max-w-md space-y-4">
           <FormField id="delete-password" label="ยืนยันด้วยรหัสผ่าน" error={passwordError}>
             <PasswordInput
               ref={passwordRef}

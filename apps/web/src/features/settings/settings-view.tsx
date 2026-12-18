@@ -14,7 +14,7 @@ export function SettingsView() {
   const VerifiedIcon = user.emailVerified ? CircleCheck : CircleAlert;
 
   return (
-    <div className="max-w-2xl space-y-5">
+    <div className="space-y-5">
       <h1 className="text-2xl font-semibold">ตั้งค่า</h1>
 
       <Card>
@@ -22,7 +22,7 @@ export function SettingsView() {
           <h2 id="profile-title" className="text-lg font-semibold">
             โปรไฟล์
           </h2>
-          <dl className="space-y-4">
+          <dl className="grid gap-4 md:grid-cols-3">
             <Info label="ชื่อ">{user.name}</Info>
             <Info label="อีเมล">
               {user.email}
@@ -48,9 +48,9 @@ export function SettingsView() {
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <dt className="text-sm font-medium">{label}</dt>
-      <dd className="min-h-11 rounded-lg bg-secondary px-3 py-2 break-words">{children}</dd>
+      <dd className="min-h-11 flex-1 rounded-lg bg-secondary px-3 py-2 break-words">{children}</dd>
     </div>
   );
 }
