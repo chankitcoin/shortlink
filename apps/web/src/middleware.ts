@@ -11,6 +11,7 @@ export function middleware(request: NextRequest) {
     isProduction: process.env.NODE_ENV === 'production',
     apiBase: process.env.NEXT_PUBLIC_API_BASE,
     sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    localOnly: process.env.NEXT_PUBLIC_LOCAL_ONLY_MODE === 'true',
     nonce,
   });
   const headers = new Headers(request.headers);

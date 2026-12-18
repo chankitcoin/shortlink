@@ -36,11 +36,18 @@ export interface AppConfig {
   jwtAccessSecret: string;
   refreshTokenSecret: string;
   ipHashSecret: string;
-  turnstileSecret: string;
+  /** null only in local-only mode: CAPTCHA is off. */
+  turnstileSecret: string | null;
   mailProvider: 'console' | 'memory' | 'smtp';
   /** Set only when mailProvider is 'smtp'. */
   smtp: SmtpConfig | null;
-  /** Google Safe Browsing v4 key. null (dev/test only) = no real lookup, every URL counts as safe. */
+  /**
+   * LOCAL_ONLY_MODE=true: CAPTCHA and Safe Browsing are off, for trying the app on the machine it runs
+   * on without keys. Never for a public site: needs loopback URLs, and the API then refuses every
+   * request that came through a public address (common/local-only.ts).
+   */
+  localOnly: boolean;
+  /** Google Safe Browsing v4 key. null (dev/test or local-only mode) = no real lookup, every URL counts as safe. */
   safeBrowsingApiKey: string | null;
   /** Extra blocked domains (subdomains included), from URL_BLOCKLIST, normalised to ASCII lower-case. */
   urlBlocklist: string[];
@@ -73,12 +80,16 @@ function url(env: NodeJS.ProcessEnv, name: string, fallback: string, prod: boole
   return parsed.origin;
 }
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+export function isLoopbackHost(hostname: string): boolean {
+  return LOOPBACK_HOSTS.has(hostname.toLowerCase());
+}
 
 /** APP_URL carries login cookies and password-reset links, so plain http is for this machine only. */
 function requireHttps(name: string, origin: string): void {
   const u = new URL(origin);
-  if (u.protocol !== 'https:' && !LOOPBACK_HOSTS.has(u.hostname)) {
+  if (u.protocol !== 'https:' && !isLoopbackHost(u.hostname)) {
     throw new ConfigError(`${name} must use https in production`);
   }
 }
@@ -124,13 +135,55 @@ export function parseBlocklist(raw: string | undefined): string[] {
   return [...out];
 }
 
+/** Values copied from an example file without being filled in. Names only: never print the value. */
+const PLACEHOLDER = /CHANGE_ME/i;
+const MUST_BE_REAL = [
+  'MONGODB_URI',
+  'REDIS_URL',
+  'APP_URL',
+  'API_URL',
+  'JWT_ACCESS_SECRET',
+  'REFRESH_TOKEN_SECRET',
+  'IP_HASH_SECRET',
+  'SMTP_USER',
+  'SMTP_PASS',
+];
+/** Not read in local-only mode, so a placeholder may stay there until the mode is switched off. */
+const KEYS_OFF_IN_LOCAL_ONLY = ['TURNSTILE_SECRET', 'SAFE_BROWSING_API_KEY'];
+
+function refusePlaceholders(env: NodeJS.ProcessEnv, names: string[]): void {
+  const bad = names.filter((name) => PLACEHOLDER.test(env[name] ?? ''));
+  if (bad.length) throw new ConfigError(`${bad.join(', ')} still has the example value CHANGE_ME`);
+}
+
+function localOnlyMode(env: NodeJS.ProcessEnv): boolean {
+  const raw = env.LOCAL_ONLY_MODE;
+  if (!raw || raw === 'false') return false;
+  // A typo must not decide whether the protections are on.
+  if (raw !== 'true') throw new ConfigError('LOCAL_ONLY_MODE must be true, false or empty');
+  return true;
+}
+
+/** Local-only mode has no CAPTCHA: refuse to start in any setup that others could reach. */
+function requireLoopback(name: string, host: string | undefined): void {
+  if (!host || !isLoopbackHost(host)) {
+    throw new ConfigError(
+      `LOCAL_ONLY_MODE=true turns CAPTCHA and Safe Browsing off, so ${name} must be a loopback address (127.0.0.1)`,
+    );
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = env.NODE_ENV || 'development';
   const isProduction = nodeEnv === 'production';
+  const localOnly = localOnlyMode(env);
+  refusePlaceholders(env, localOnly ? MUST_BE_REAL : [...MUST_BE_REAL, ...KEYS_OFF_IN_LOCAL_ONLY]);
 
-  const turnstileSecret = env.TURNSTILE_SECRET || (isProduction ? '' : TURNSTILE_TEST_SECRET_PASS);
-  if (!turnstileSecret) throw new ConfigError('TURNSTILE_SECRET must be set in production');
-  if (isProduction && TURNSTILE_TEST_SECRETS.includes(turnstileSecret)) {
+  const turnstileSecret = localOnly
+    ? null
+    : env.TURNSTILE_SECRET || (isProduction ? '' : TURNSTILE_TEST_SECRET_PASS);
+  if (turnstileSecret === '') throw new ConfigError('TURNSTILE_SECRET must be set in production');
+  if (isProduction && turnstileSecret && TURNSTILE_TEST_SECRETS.includes(turnstileSecret)) {
     throw new ConfigError(
       'TURNSTILE_SECRET is a Cloudflare test key; refusing to start in production',
     );
@@ -148,14 +201,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new ConfigError('MAIL_PROVIDER=memory is for tests only');
   }
 
-  const safeBrowsingApiKey = env.SAFE_BROWSING_API_KEY || null;
-  if (isProduction && !safeBrowsingApiKey) {
+  const safeBrowsingApiKey = localOnly ? null : env.SAFE_BROWSING_API_KEY || null;
+  if (isProduction && !localOnly && !safeBrowsingApiKey) {
     throw new ConfigError('SAFE_BROWSING_API_KEY must be set in production');
   }
 
   const appUrl = url(env, 'APP_URL', 'http://localhost:3000', isProduction);
   const apiUrl = url(env, 'API_URL', 'http://localhost:4000', isProduction);
   if (isProduction) requireHttps('APP_URL', appUrl);
+  const host = listenHost(env.API_HOST, isProduction || localOnly);
+  if (localOnly) {
+    requireLoopback('APP_URL', new URL(appUrl).hostname);
+    requireLoopback('API_URL', new URL(apiUrl).hostname);
+    requireLoopback('API_HOST', host);
+  }
 
   const jwtAccessSecret = secret(env, 'JWT_ACCESS_SECRET');
   const refreshTokenSecret = secret(env, 'REFRESH_TOKEN_SECRET');
@@ -170,7 +229,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     nodeEnv,
     isProduction,
     port: envInt('PORT', 4000, { min: 0, max: 65_535 }, env),
-    host: listenHost(env.API_HOST, isProduction),
+    host,
     appUrl,
     apiUrl,
     shortHost: new URL(appUrl).hostname,
@@ -178,6 +237,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     refreshTokenSecret,
     ipHashSecret,
     turnstileSecret,
+    localOnly,
     mailProvider,
     smtp: mailProvider === 'smtp' ? loadSmtpConfig(env) : null,
     safeBrowsingApiKey,

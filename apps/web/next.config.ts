@@ -23,6 +23,7 @@ const nextConfig: NextConfig = {
       isProduction: process.env.NODE_ENV === 'production',
       apiBase: process.env.NEXT_PUBLIC_API_BASE,
       sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+      localOnly: process.env.NEXT_PUBLIC_LOCAL_ONLY_MODE === 'true',
     });
     // /api/v1/* is proxied to NestJS, which sends its own stricter API headers.
     return [

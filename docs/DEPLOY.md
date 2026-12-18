@@ -12,6 +12,8 @@ Prices and limits: see `docs/PRICING.md`. Variables: see `.env.example` (web vs 
 - `APP_URL` is not `https://` (loopback is the only exception), or `APP_URL` / `API_URL` / `SAFE_BROWSING_API_KEY` / `TURNSTILE_SECRET` / `MAIL_PROVIDER` is missing, or `MAIL_PROVIDER=smtp` without all five `SMTP_*`.
 - `JWT_ACCESS_SECRET`, `REFRESH_TOKEN_SECRET` and `IP_HASH_SECRET` are not all different, or any is shorter than 32 characters.
 - `TURNSTILE_SECRET` is one of Cloudflare's public test keys.
+- A secret, key or URL still has the example value `CHANGE_ME`.
+- `LOCAL_ONLY_MODE=true` (no CAPTCHA, no Safe Browsing) while `APP_URL`, `API_URL` or `API_HOST` is not a loopback address. See `docs/SELF-HOST.md`.
 
 A failed boot shows the reason in the Render log. Fix the variable and redeploy by hand.
 

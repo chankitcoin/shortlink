@@ -14,6 +14,8 @@ export interface SecurityHeaderOptions {
   nonce?: string;
   /** NEXT_PUBLIC_SENTRY_DSN. Its host is allowed only when error reporting is switched on. */
   sentryDsn?: string;
+  /** Local-only mode runs on plain http://127.0.0.1, which must not be upgraded to https. */
+  localOnly?: boolean;
 }
 
 /** Cloudflare Turnstile loads its script and an iframe from here. */
@@ -34,6 +36,7 @@ export function contentSecurityPolicy({
   apiBase,
   nonce,
   sentryDsn,
+  localOnly,
 }: SecurityHeaderOptions): string {
   const sentry = originOf(sentryDsn);
   const api = originOf(apiBase);
@@ -65,7 +68,7 @@ export function contentSecurityPolicy({
     'frame-ancestors': ["'none'"],
   };
   const parts = Object.entries(directives).map(([k, v]) => `${k} ${v.join(' ')}`);
-  if (isProduction) parts.push('upgrade-insecure-requests');
+  if (isProduction && !localOnly) parts.push('upgrade-insecure-requests');
   return parts.join('; ');
 }
 

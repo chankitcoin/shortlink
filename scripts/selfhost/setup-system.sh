@@ -36,7 +36,7 @@ run bash -c "$REPO/scripts/selfhost/render-config.sh /etc/shortlink >/dev/null; 
 
 step "generate secrets that do not exist yet (openssl rand): redis-auth.conf, mongo-admin.pass, mongo-app.pass, mongo-backup.pass, backup.pass (600), backup.env"
 step "write api.env, backup.env (root only, 600) and web.env (640) from the examples with the generated values filled in; admin/app/backup Mongo passwords root only (600)"
-step "   left as CHANGE_ME for the owner: TURNSTILE_SECRET, SAFE_BROWSING_API_KEY, NEXT_PUBLIC_TURNSTILE_SITE_KEY (the API refuses to start until set)"
+step "   left as CHANGE_ME for the owner: TURNSTILE_SECRET, SAFE_BROWSING_API_KEY, NEXT_PUBLIC_TURNSTILE_SITE_KEY (the API refuses to start until set; without keys see "Local-only mode" in docs/SELF-HOST.md)"
 if [ "$APPLY" = 1 ]; then
   umask 077
   gen() { openssl rand -hex 24; }

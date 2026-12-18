@@ -60,7 +60,10 @@ case "$cmd" in
     )
     mkdir -p "$tmp/apps/web/.next/cache"
     [ -f "$tmp/apps/api/dist/main.js" ] && [ -d "$tmp/apps/web/.next" ] || { echo "build output missing" >&2; exit 1; }
-    echo "$ref $sha $(date -u +%FT%TZ)" >"$tmp/RELEASE"
+    # What was baked into the web bundle; check-public.sh lets only mode=public go online.
+    mode="$(set -a; . "$ENV_DIR/web.env"; set +a
+      if [ "${NEXT_PUBLIC_LOCAL_ONLY_MODE:-}" = true ]; then echo local-only; elif [ -z "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}" ]; then echo no-site-key; else echo public; fi)"
+    echo "$ref $sha $(date -u +%FT%TZ) mode=$mode" >"$tmp/RELEASE"
     mv "$tmp" "$REL/$id"; trap - ERR
     echo "$id"
     ;;

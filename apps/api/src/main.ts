@@ -15,6 +15,12 @@ async function bootstrap(): Promise<void> {
   });
   configureApp(app, config);
   await listen(app, config);
+  if (config.localOnly) {
+    new Logger('LocalOnly').warn(
+      'LOCAL_ONLY_MODE is on: CAPTCHA and Safe Browsing are OFF. Do NOT open this site to the public. ' +
+        'Requests through a public address are refused.',
+    );
+  }
   new Logger('Bootstrap').log(
     `API listening on ${config.host ?? '*'}:${config.port} (${config.nodeEnv})`,
   );

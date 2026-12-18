@@ -3,7 +3,8 @@
 import { Turnstile } from '@marsidev/react-turnstile';
 import type { CaptchaAction } from '@shortlink/shared';
 import { useTheme } from 'next-themes';
-import { TURNSTILE_SITE_KEY } from '@/lib/env';
+import { useEffect } from 'react';
+import { LOCAL_ONLY_MODE, TURNSTILE_SITE_KEY } from '@/lib/env';
 
 interface CaptchaProps {
   /** The form it protects. The API refuses a token made for another form. */
@@ -12,9 +13,21 @@ interface CaptchaProps {
   id?: string;
 }
 
+/** Local-only mode: no widget. The API accepts any token then, and refuses public visitors. */
+function CaptchaOff({ onToken }: Pick<CaptchaProps, 'onToken'>) {
+  // Once per mount, like a solved widget: some forms send as soon as they get the token.
+  useEffect(() => onToken('local-only'), []);
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="captcha-off">
+      โหมดใช้ในเครื่อง: ปิดการตรวจ CAPTCHA อยู่
+    </p>
+  );
+}
+
 /** Cloudflare Turnstile. Dev and tests use Cloudflare's public test sitekey (lib/env.ts). */
 export function Captcha({ action, onToken, id }: CaptchaProps) {
   const { resolvedTheme } = useTheme();
+  if (LOCAL_ONLY_MODE) return <CaptchaOff onToken={onToken} />;
   if (!TURNSTILE_SITE_KEY) {
     return (
       <p role="alert" className="text-sm text-destructive">
