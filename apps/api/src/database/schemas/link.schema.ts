@@ -71,9 +71,7 @@ export class Link {
 
 export const LinkSchema = SchemaFactory.createForClass(Link);
 LinkSchema.index({ code: 1 }, { unique: true });
-LinkSchema.index({ userId: 1, deletedAt: 1, createdAt: -1 });
 // Same order as the links list ({ createdAt, _id }, both ways), so a page needs no in-memory sort.
-// The index above is a prefix of this one and can go once its removal is approved.
 LinkSchema.index({ userId: 1, deletedAt: 1, createdAt: -1, _id: -1 });
 LinkSchema.index(
   { safetyCheckPending: 1 },
