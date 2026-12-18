@@ -1,0 +1,41 @@
+[Unit]
+Description=Shortlink Cloudflare Tunnel (own tunnel, only forwards short.macdev.online to 127.0.0.1:3480)
+# NOT part of shortlink.target on purpose: starting it is what makes the site public (a separate, approved step).
+Wants=network-online.target
+After=network-online.target shortlink-web.service
+
+[Service]
+User=shortlink
+Group=shortlink
+ExecStart=/usr/local/bin/cloudflared --config /etc/shortlink/cloudflared.yml tunnel run
+# Sees only its own config and tunnel credentials; no data, no database secrets.
+TemporaryFileSystem=/etc/shortlink:ro
+BindReadOnlyPaths=/etc/shortlink/cloudflared.yml /etc/shortlink/tunnel-credentials.json
+InaccessiblePaths=/var/lib/shortlink
+MemoryHigh=200M
+MemoryMax=300M
+CPUQuota=100%
+TasksMax=256
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+CPUWeight=50
+Nice=5
+OOMScoreAdjust=500
+LogNamespace=shortlink
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

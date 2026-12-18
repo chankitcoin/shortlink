@@ -1,0 +1,55 @@
+[Unit]
+Description=Shortlink MongoDB (own instance, 127.0.0.1:27480)
+After=network.target
+PartOf=shortlink.target
+
+[Service]
+User=shortlink
+Group=shortlink
+ExecStart=/opt/shortlink/bin/mongod --config /etc/shortlink/mongod.conf
+LimitNOFILE=64000
+ReadWritePaths=/var/lib/shortlink/mongo
+# Sees only its own config and data folder (not the backups, not the other secrets).
+TemporaryFileSystem=/etc/shortlink:ro /var/lib/shortlink:ro
+BindReadOnlyPaths=/etc/shortlink/mongod.conf
+BindPaths=/var/lib/shortlink/mongo
+# Memory and CPU caps so a runaway database cannot starve OpenBot.
+MemoryHigh=1536M
+MemoryMax=2G
+CPUQuota=200%
+TasksMax=2048
+# No outside network needed at all.
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStopSec=60
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+# Be the first to give way: lowest CPU share, first to be killed when memory runs out, own log namespace.
+CPUWeight=50
+Nice=5
+OOMScoreAdjust=500
+LogNamespace=shortlink
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=shortlink.target

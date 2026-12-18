@@ -1,0 +1,16 @@
+# /etc/shortlink/cloudflared.yml : a NEW tunnel named "shortlink", separate from the existing tunnel of this machine.
+# Replace <TUNNEL-UUID> with the id printed by `cloudflared tunnel create shortlink` (docs/SELF-HOST.md, step T1).
+tunnel: <TUNNEL-UUID>
+# Written by `cloudflared tunnel create`; mode 640 root:shortlink. Never commit it, never paste it in chat.
+credentials-file: /etc/shortlink/tunnel-credentials.json
+no-autoupdate: true
+# Own metrics port (the existing connector uses 20241). Used for the readiness check only.
+metrics: 127.0.0.1:20251
+ingress:
+  # ONE public host. Everything (pages, /api/v1/*, /:code) goes to Next, which proxies the API paths itself.
+  - hostname: short.macdev.online
+    service: http://127.0.0.1:3480
+    originRequest:
+      connectTimeout: 10s
+  # Required last rule: anything else that reaches this tunnel gets 404 and is never forwarded.
+  - service: http_status:404

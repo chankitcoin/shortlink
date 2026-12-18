@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Shortlink backup every day at 03:30 (Asia/Bangkok)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Bangkok
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

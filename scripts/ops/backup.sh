@@ -31,13 +31,16 @@ mkdir -p "$out_dir"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 printf 'uri: "%s"\n' "${MONGODB_URI%%/${db_name}*}" >"$tmp/mongo.yaml"
+# ?authSource=... in the URI (user stored in another database, e.g. admin) is handed to mongodump explicitly
+auth_db="$(printf '%s' "$MONGODB_URI" | sed -nE 's/.*[?&]authSource=([^&]*).*/\1/p')"
+auth=(); [ -n "$auth_db" ] && auth=(--authenticationDatabase "$auth_db")
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 file="$out_dir/shortlink-$stamp.archive.gz.enc"
 extra=()
 [ -n "${BACKUP_EXCLUDE_COLLECTIONS:-}" ] && for c in ${BACKUP_EXCLUDE_COLLECTIONS//,/ }; do extra+=(--excludeCollection "$c"); done
 
-"$tools/mongodump" --config "$tmp/mongo.yaml" --db "$db_name" --archive --gzip --quiet ${extra[@]+"${extra[@]}"} \
+"$tools/mongodump" --config "$tmp/mongo.yaml" --db "$db_name" ${auth[@]+"${auth[@]}"} --archive --gzip --quiet ${extra[@]+"${extra[@]}"} \
   | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass "file:$BACKUP_PASSPHRASE_FILE" -out "$file"
 [ -s "$file" ] || { echo "backup is empty, removing" >&2; rm -f "$file"; exit 1; }
 (cd "$out_dir" && sha256sum "$(basename "$file")" >"$(basename "$file").sha256")

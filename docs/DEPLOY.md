@@ -1,5 +1,7 @@
 # Deploy runbook (staging)
 
+**Chosen plan (owner decision): self-host on this machine behind a Cloudflare Tunnel, see [`docs/SELF-HOST.md`](SELF-HOST.md).** The text below is the alternative plan (Render, Atlas, Upstash, Vercel) and is not used now.
+
 **Nothing here has been run.** Every step marked 🔒 needs the owner's explicit approval first (sign-ups, payment, creating services, DNS, secrets). No workflow in this repo deploys or backs up automatically.
 
 Prices and limits: see `docs/PRICING.md`. Variables: see `.env.example` (web vs api). DNS: `docs/DNS.md`.

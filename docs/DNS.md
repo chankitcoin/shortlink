@@ -1,5 +1,7 @@
 # DNS records (plan only, NOTHING is created)
 
+**Chosen plan: one record only, `short.macdev.online` CNAME to `<new-tunnel-id>.cfargotunnel.com` (proxied), see `docs/SELF-HOST.md` section 8.** The Render/Vercel records below are the alternative plan.
+
 Status: **not created.** Creating or changing DNS needs the owner's approval. This file lists what will be needed so the owner can review it first.
 
 Domain: `macdev.online`. Targets below are placeholders until Render and Vercel show the real values after the owner approves creating the services.

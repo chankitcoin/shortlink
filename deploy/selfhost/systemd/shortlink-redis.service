@@ -1,0 +1,52 @@
+[Unit]
+Description=Shortlink Redis (own instance, 127.0.0.1:6480)
+After=network.target
+PartOf=shortlink.target
+
+[Service]
+User=shortlink
+Group=shortlink
+ExecStart=/opt/shortlink/bin/redis-server /etc/shortlink/redis.conf
+ReadWritePaths=/var/lib/shortlink/redis
+# Sees only its own config, its password include and its data folder.
+TemporaryFileSystem=/etc/shortlink:ro /var/lib/shortlink:ro
+BindReadOnlyPaths=/etc/shortlink/redis.conf /etc/shortlink/redis-auth.conf
+BindPaths=/var/lib/shortlink/redis
+MemoryHigh=350M
+MemoryMax=450M
+CPUQuota=100%
+TasksMax=128
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStopSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+# Be the first to give way: lowest CPU share, first to be killed when memory runs out, own log namespace.
+CPUWeight=50
+Nice=5
+OOMScoreAdjust=500
+LogNamespace=shortlink
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=shortlink.target

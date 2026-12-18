@@ -1,0 +1,56 @@
+[Unit]
+Description=Shortlink API (NestJS, 127.0.0.1:4480)
+# Wants (not Requires): if MongoDB or Redis restarts, the API is not stopped with it; it reconnects by itself.
+Wants=shortlink-mongod.service shortlink-redis.service
+After=network.target shortlink-mongod.service shortlink-redis.service
+PartOf=shortlink.target
+
+[Service]
+User=shortlink
+Group=shortlink
+WorkingDirectory=/opt/shortlink/current
+EnvironmentFile=/etc/shortlink/api.env
+ExecStart=/usr/bin/node apps/api/dist/main.js
+# All units run as the same user, so each one sees only what it needs: a broken-into API cannot read the Mongo admin
+# password, the backups or the data files. (systemd itself reads EnvironmentFile as root, so the unit does not need /etc/shortlink.)
+InaccessiblePaths=/etc/shortlink /var/lib/shortlink
+MemoryHigh=768M
+MemoryMax=1G
+CPUQuota=200%
+TasksMax=256
+# The API calls Google Safe Browsing and Cloudflare Turnstile (names resolved by the local stub 127.0.0.53), so the internet stays open,
+# but not this machine's other networks (Docker bridges 172.16/12, LAN, link-local, carrier NAT, IPv6 private). `localhost` wins over the deny list.
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10
+IPAddressAllow=localhost
+TimeoutStopSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+# Be the first to give way: lowest CPU share, first to be killed when memory runs out, own log namespace.
+CPUWeight=50
+Nice=5
+OOMScoreAdjust=500
+LogNamespace=shortlink
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=shortlink.target

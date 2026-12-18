@@ -1,0 +1,3 @@
+# /etc/sudoers.d/shortlink-release (mode 440, check with `visudo -cf`).
+# Lets the release script (run as user shortlink) restart ONLY these two services and nothing else.
+shortlink ALL=(root) NOPASSWD: /usr/bin/systemctl restart shortlink-api.service, /usr/bin/systemctl restart shortlink-web.service
