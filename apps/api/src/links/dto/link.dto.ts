@@ -9,9 +9,13 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
 import { MAX_URL_LENGTH } from '@shortlink/shared';
 import { LINK_SORTS, LinkSort } from '../../database/repositories/links.repository';
+import { SEARCH_MAX_LENGTH, SEARCH_MAX_WORDS, searchWords } from '../../database/search';
 import type { LinkStatus } from '../../database/schemas/link.schema';
 
 /**
@@ -68,10 +72,21 @@ export class UpdateLinkDto {
   isActive?: boolean;
 }
 
+@ValidatorConstraint({ name: 'maxSearchWords' })
+class MaxSearchWords implements ValidatorConstraintInterface {
+  validate(q: unknown): boolean {
+    return typeof q === 'string' && searchWords(q).length <= SEARCH_MAX_WORDS;
+  }
+  defaultMessage(): string {
+    return `q must have at most ${SEARCH_MAX_WORDS} words`;
+  }
+}
+
 export class ListLinksQuery {
   @IsOptional()
   @IsString()
-  @MaxLength(200)
+  @MaxLength(SEARCH_MAX_LENGTH)
+  @Validate(MaxSearchWords)
   q?: string;
 
   @IsOptional()

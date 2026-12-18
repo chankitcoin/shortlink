@@ -297,6 +297,76 @@ describeApi('Links API', () => {
       expect(res.body.items.map((l: { id: string }) => l.id)).toEqual([mine.id]);
     });
 
+    it.each([
+      ['the alias', 'spring-sale'],
+      ['part of the title', 'Wint'],
+      ['part of a Thai title', 'ลดราคา'],
+      ['part of the URL', 'catal'],
+    ])('API-LST-04b: q finds a link by %s, and nothing else', async (_what, q) => {
+      const mine = await mustCreateLink(ctx, alice, {
+        alias: 'spring-sale',
+        title: 'Winter โปรลดราคาพิเศษ',
+        originalUrl: 'https://shop.example/catalog',
+      });
+      await mustCreateLink(ctx, alice, { title: 'Other', originalUrl: 'https://sale.example/' });
+      const res = await get(`/links?q=${encodeURIComponent(q)}`);
+      expect(res.status).toBe(200);
+      expect(res.body.items.map((l: { id: string }) => l.id)).toEqual([mine.id]);
+    });
+
+    it('API-LST-04c: every word must match, in any of the three fields', async () => {
+      const mine = await mustCreateLink(ctx, alice, {
+        alias: 'spring-sale',
+        title: 'Winter promo',
+        originalUrl: 'https://shop.example/catalog',
+      });
+      await mustCreateLink(ctx, alice, { title: 'Winter only' });
+      const ids = async (q: string) => {
+        const res = await get(`/links?q=${encodeURIComponent(q)}`);
+        expect(res.status).toBe(200);
+        expect(res.body.total).toBe(res.body.items.length);
+        return res.body.items.map((l: { id: string }) => l.id);
+      };
+      expect(await ids('  SPRING  winter\tcatalog ')).toEqual([mine.id]);
+      expect(await ids('winter nothing')).toEqual([]);
+      expect(await ids('winter')).toHaveLength(2);
+      expect(await ids('   ')).toHaveLength(2);
+    });
+
+    it.each(['.*', '$', '^', 'a|b', '[a-z]', '(x)', '{1}', '\\d', 'c++', 'a/b?c=#1', '\0'])(
+      'API-LST-04d: q=%j is taken literally',
+      async (q) => {
+        await mustCreateLink(ctx, alice, { title: 'abc xyz 123' });
+        const hit = q === '\0' ? null : await mustCreateLink(ctx, alice, { title: `t ${q} t` });
+        const res = await get(`/links?q=${encodeURIComponent(q)}`);
+        expect(res.status).toBe(200);
+        expect(res.body.items.map((l: { id: string }) => l.id)).toEqual(hit ? [hit.id] : []);
+      },
+    );
+
+    it('API-LST-04e: q over 200 characters or 20 words -> 400', async () => {
+      const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join('+');
+      expect((await get(`/links?q=${'a'.repeat(200)}`)).status).toBe(200);
+      expect((await get(`/links?q=${words(20)}`)).status).toBe(200);
+      expectError(await get(`/links?q=${'a'.repeat(201)}`), 400, 'VALIDATION_ERROR');
+      expectError(await get(`/links?q=${words(21)}`), 400, 'VALIDATION_ERROR');
+    });
+
+    it("API-LST-04f: q never finds another user's or a deleted link", async () => {
+      const bob = await createUser(ctx);
+      await mustCreateLink(ctx, bob, { alias: 'secret-bob', title: 'secret' });
+      const gone = await mustCreateLink(ctx, alice, { alias: 'secret-gone', title: 'secret' });
+      await ctx.http
+        .delete(api(`/links/${gone.id}`))
+        .set(bearer(alice.accessToken))
+        .expect(204);
+      for (const q of ['secret', 'secret-bob', 'example', bob.id]) {
+        const res = await get(`/links?q=${encodeURIComponent(q)}`);
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ items: [], total: 0 });
+      }
+    });
+
     it('API-LST-05: status filter and invalid status', async () => {
       ctx.safeBrowsing.down = true;
       const flagged = await mustCreateLink(ctx, alice, { originalUrl: 'https://f.example' });

@@ -76,8 +76,4 @@ LinkSchema.index(
   { safetyCheckPending: 1 },
   { partialFilterExpression: { safetyCheckPending: true }, name: 'links_safety_pending' },
 );
-LinkSchema.index(
-  { title: 'text', originalUrl: 'text' },
-  { name: 'links_text_search', weights: { title: 3, originalUrl: 1 } },
-);
 LinkSchema.plugin(ownerScopePlugin, { ownerPath: 'userId' });

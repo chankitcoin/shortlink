@@ -165,7 +165,7 @@
 | API-LST-01 | ค่าเริ่มต้น                                                                                                                                           | `{items,total,page}`, page=1, ≤20 รายการ, เรียง createdAt ใหม่ → เก่า, **เห็นเฉพาะของตัวเอง**, ไม่มีลิงก์ที่ถูก soft delete (total ไม่นับด้วย) | P1  |
 | API-LST-02 | limit=100 / 101 / 0 / -1 / `abc` / `1.5`                                                                                                          | 200 / 400 `VALIDATION_ERROR` ทุกค่าที่ไม่ถูก (ไม่ปัดค่าเงียบ ๆ)                                                                           | P1  |
 | API-LST-03 | page เกินจำนวนจริง                                                                                                                                  | 200 items ว่าง, total ถูก                                                                                                         | P2  |
-| API-LST-04 | `q` ค้นหาตาม title/originalUrl                                                                                                                     | ได้เฉพาะที่ตรง และของตัวเอง (userB มีลิงก์ title เดียวกัน ต้องไม่ติดมา)                                                                     | P1  |
+| API-LST-04 | `q` ค้นหาบางส่วนของ code/title/originalUrl ทุกคำต้องตรง (AND), อักขระพิเศษเป็นตัวอักษร, ไทย                                                                | ได้เฉพาะที่ตรง และของตัวเอง (userB มีลิงก์ title เดียวกัน ต้องไม่ติดมา)                                                                     | P1  |
 | API-LST-05 | `status=ok/flagged/blocked`, ค่าไม่ถูก                                                                                                               | กรองถูก / 400 `VALIDATION_ERROR`                                                                                                 | P2  |
 | API-LST-06 | `sort` = `createdAt`, `-createdAt`, `clickCount`, `-clickCount` → 200 เรียงถูก; ค่าอื่น เช่น `userId`, `passwordHash`, `title` → 400 `VALIDATION_ERROR` | ✓                                                                                                                               | P2  |
 | API-LST-07 | `q[$ne]=x`, `q[$regex]=.*`                                                                                                                        | 400 หรือถูกตีเป็นข้อความ (ดู SEC-NOSQL)                                                                                               | P1  |
@@ -267,15 +267,15 @@
 
 ### 3.2 NoSQL injection
 
-| ID           | กรณี                                                                  | คาดหวัง                                       | ☐   |
-| ------------ | -------------------------------------------------------------------- | -------------------------------------------- | --- |
-| SEC-NOSQL-01 | login `{"email":{"$ne":null},"password":{"$ne":null}}`               | 400, ไม่ได้ token                              | ☐   |
-| SEC-NOSQL-02 | login `email: {"$regex":".*"}`                                       | 400                                          | ☐   |
-| SEC-NOSQL-03 | query string `?q[$ne]=`, `?status[$in][]=blocked`, `?sort[$where]=`  | 400                                          | ☐   |
-| SEC-NOSQL-04 | verify/reset token เป็น object `{"$gt":""}`                           | 400                                          | ☐   |
-| SEC-NOSQL-05 | `:id` = `{"$ne":null}` (URL-encoded)                                 | 400/404                                      | ☐   |
-| SEC-NOSQL-06 | `q` มี regex อันตราย `(a+)+$` (ReDoS)                                  | ตอบภายใน 1 วิ (escape ก่อนใช้ หรือใช้ text index) | ☐   |
-| SEC-NOSQL-07 | ตรวจ config: `sanitizeFilter: true`, `strictQuery: true` เปิดจริงตอนบูต | ☐                                            |
+| ID           | กรณี                                                                  | คาดหวัง                      | ☐   |
+| ------------ | -------------------------------------------------------------------- | --------------------------- | --- |
+| SEC-NOSQL-01 | login `{"email":{"$ne":null},"password":{"$ne":null}}`               | 400, ไม่ได้ token             | ☐   |
+| SEC-NOSQL-02 | login `email: {"$regex":".*"}`                                       | 400                         | ☐   |
+| SEC-NOSQL-03 | query string `?q[$ne]=`, `?status[$in][]=blocked`, `?sort[$where]=`  | 400                         | ☐   |
+| SEC-NOSQL-04 | verify/reset token เป็น object `{"$gt":""}`                           | 400                         | ☐   |
+| SEC-NOSQL-05 | `:id` = `{"$ne":null}` (URL-encoded)                                 | 400/404                     | ☐   |
+| SEC-NOSQL-06 | `q` มี regex อันตราย `(a+)+$` (ReDoS)                                  | ตอบภายใน 1 วิ (escape ก่อนใช้) | ☐   |
+| SEC-NOSQL-07 | ตรวจ config: `sanitizeFilter: true`, `strictQuery: true` เปิดจริงตอนบูต | ☐                           |
 
 ### 3.3 Open redirect / SSRF (ตอนสร้างและแก้ลิงก์)
 
